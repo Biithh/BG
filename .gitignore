@@ -1,0 +1,79 @@
+# ---------- Unity: carpetas que Unity regenera solo ----------
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+*_BurstDebugInformation_DoNotShip/
+
+# Archivos de IDE / Visual Studio / Rider
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+crashlytics-build.properties
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# ---------- Blender ----------
+# Copias de seguridad automáticas (.blend1, .blend2...)
+*.blend[0-9]
+*.blend[0-9][0-9]
+__pycache__/
+*.pyc
+# Exportaciones intermedias (.bin): se regeneran con los scripts de Blender
+/Blender/**/*.bin
+
+# ---------- Registros y temporales ----------
+*.log
+*.bak
+*.tmp
+*.lnk
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ---------- Material que NO debe ser público ----------
+# Grabaciones personales de partidas (ver AGENTS.md, sección 2.7)
+/Referencias/Videos/
+# Copia de seguridad antigua del paquete original
+/Original-01.zip
+
+# Modelos de terceros con licencia que no permite redistribuirlos
+# (Renderpeople: Nathan y Sophia; centro comercial descargado de internet)
+/Assets/Nathan.png
+/Assets/Nathan.png.meta
+/Assets/Sophia.png
+/Assets/Sophia.png.meta
+/Assets/Interior0*/Nathan.*
+/Assets/Interior0*/Sophia.*
+/Blender/Revision04/Nathan.*
+/Blender/Revision04/Sophia.*
+/Blender/Revision04/Personas.zip
+/Blender/Revision04/Civiles.*
+/Blender/Revision07/Valley.blend
+
+# Configuración local de Claude
+.claude/settings.local.json

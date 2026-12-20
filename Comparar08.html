@@ -1,0 +1,23 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cartógrafo · Revisión 08</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;width:min(94vw,1440px,133vh);color:#e8e5de;background:#101315;font:15px system-ui}header,footer,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between;margin:18px 0}header{font-weight:600;letter-spacing:.13em}small,footer{color:#bac1c1}button{border:1px solid #444d4f;background:transparent;color:inherit;padding:8px 13px;border-radius:20px;cursor:pointer}button[aria-pressed=true]{color:#102224;background:#b9e6db}button:hover{border-color:white}main{position:relative;aspect-ratio:16/9;overflow:hidden;background:#020405;margin-top:16px;--x:50%}img,input{position:absolute;width:100%;height:100%;inset:0;margin:0}#a{clip-path:inset(0 calc(100% - var(--x)) 0 0)}input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #b9e6db}i{position:absolute;height:100%;left:var(--x);width:2px;background:#fff;pointer-events:none;box-shadow:0 0 4px #000}i:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:100%;background:white;color:#1b2929;font:24px/38px system-ui;width:38px;text-align:center}b{position:absolute;bottom:12px;padding:6px 12px;background:#0e1618dc;border-radius:5px;font-size:13px;font-weight:500;pointer-events:none}#l{left:12px}#r{right:12px}a{color:#b9e6db}p{font-size:14px;color:#99a8a8}
+</style>
+<header>CARTÓGRAFO <small>REVISIÓN 08</small></header>
+<nav aria-label="Vistas"></nav>
+<main><img id="u" alt="Vista en Unity"><img id="a" alt="Render de Blender"><b id="l">Blender · Cycles</b><b id="r">Unity</b><i></i><input aria-label="Porcentaje visible de Blender" type="range" min="0" max="100" value="50" step=".1"></main>
+<footer><span>Arrastra la línea o usa las flechas para comparar.</span><a id="raw" target="_blank">Abrir captura de Unity</a><a id="ref" target="_blank">Abrir render de Blender</a></footer>
+<p id="info"></p>
+<script>
+const el=s=>document.querySelector(s), slider=el('input')
+function update(){el('main').style.setProperty('--x',slider.value+'%');el('#l').hidden=+slider.value<17;el('#r').hidden=+slider.value>83}
+slider.oninput=update
+for(const [key,title,hot] of [['Bolera','Bolera','F7'],['Bolas','Retorno de bolas'],['Alquiler','Alquiler'],['Cine','Cine','F9'],['Butacas','Butacas'],['Hotel','Hotel','F8'],['Lectura','Lectura'],['Piscina','Piscina','F6'],['Orilla','Orilla']]){
+ const btn=document.createElement('button');btn.textContent=title;el('nav').append(btn)
+ btn.onclick=()=>{document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)))
+ el('#u').src=el('#raw').href=(hot?'Build/Salas08/Prueba/':'Vistas08/')+key+'.png'
+ el('#a').src=el('#ref').href='Blender/Revision08/'+key+'.png'
+ el('#info').textContent=hot?'Captura del ejecutable de Windows a 1600 × 900. Pulsa '+hot+' dentro de la demo para llegar a esta zona.':'Detalle capturado en el editor de Unity a 1280 × 720 con la cámara del jugador.'
+ update()}
+}
+el('button').click()
+</script></html>

@@ -1,0 +1,13 @@
+CARTÓGRAFO 0.2   /   EL EDIFICIO SIN FACHADA
+
+Para jugar directamente abre Build\Demo02\Cartografo.exe. Conserva los archivos que tiene al lado.
+
+Para editar, usa el acceso Abrir Cartógrafo en Unity. También puedes añadir esta misma carpeta en Unity Hub desde Proyectos > Añadir desde disco. Versión 6000.3.15f1, URP 17.3.0.
+Abre Assets/Scenes/Cartografo.unity, pulsa Play y haz clic en Game. La opción Cartografo > Jugar escena ampliada abre la nueva escena y activa Play. Los menús Crear o abrir demo y Compilar Windows x64 del montaje original corresponden a la versión 0.1.1.
+
+WASD para caminar, ratón para mirar, Mayús izquierda para acelerar. R vuelve a la entrada. Esc libera el cursor y permite cambiar la sensibilidad. En Unity pulsa Play otra vez para detener la prueba.
+
+Para encontrar los vestuarios, sal del pasillo inicial, gira a la derecha al llegar a la nave y sigue por el paso que queda antes de la ventanilla. Cruza los arcos. Puedes volver por el otro lado del archivo.
+
+Fuentes de la ampliación en Blender/Ampliacion. El modelo editable se llama Edificio02.blend. Las mallas de Unity están agrupadas por material. Las sombras de las luces fijas y la oclusión están precalculadas. Mover objetos en Unity no actualiza esos datos. La escena anterior se conserva en Assets/Scenes/Edificio.unity.
+Pruebas automatizadas en Final02.log y Prueba02.log. Capturas del editor en Vistas02.

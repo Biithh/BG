@@ -1,0 +1,45 @@
+CARTÓGRAFO  /  EL EDIFICIO SIN FACHADA                              0.1
+
+Prueba de exploración en primera persona para Windows. Sin objetivos, entidades
+ni fin de partida. La planta mide 36 × 28 m. Hay dos alturas comunicadas.
+
+ABRIR Y JUGAR
+1. Extrae el ZIP completo. En Unity Hub añade desde disco la carpeta
+   Cartografo-Demo, que contiene Assets, Packages y ProjectSettings.
+2. Usa Unity 6.0 LTS (referencia 6000.0.38f1). La primera importación necesita
+   conexión para resolver URP 17.0.3. No hace falta instalar Blender para jugar.
+3. Al terminar la importación, el script de editor genera y guarda la escena
+   Assets/Scenes/Edificio.unity. Si aparece una escena vacía, usa el menú
+   Cartografo > Crear o abrir demo. Pulsa Play y haz clic en la vista Game.
+4. Si Unity avisa de errores de compilación, abre Window > General > Console
+   y conserva el primer error completo y la versión exacta del editor.
+
+WASD para caminar, ratón para mirar, Mayús izquierda para acelerar.
+R devuelve al inicio. Esc abre las opciones de cámara y permite salir.
+En el editor, Esc también puede liberar el ratón. Haz clic en Game para retomar.
+
+Para generar un ejecutable con el módulo de compilación de Windows instalado,
+usa Cartografo > Compilar Windows x64. La salida estará en Build/Windows.
+Distribuye la carpeta entera. El ZIP de origen no incluye un ejecutable.
+
+CONTENIDO Y LÍMITES
+Las tres vistas PNG son renders del modelo de Blender. La luz se ha calculado
+en los vértices. No hay iluminación dinámica. Las mallas se agrupan por
+material, con colisiones de cajas independientes. El audio es sintetizado.
+Blender se ha ejecutado y se han verificado el formato de mallas y recorridos
+geométricos. Pendientes de prueba en Unity la importación, compilación,
+respuesta del control, sonido y aspecto final. El proyecto no se ha abierto
+en el PC del usuario.
+
+FUENTES
+Edificio.blend incluye las texturas. Para ver los acabados utiliza la vista
+renderizada de Cycles. El juego usa la exportación Nave.bytes ya incluida.
+Editar el .blend por sí solo no actualiza la exportación. Para regenerar el
+diseño paramétrico, trabaja sobre una copia y edita Blender/edificio.py.
+Desde la raíz se puede ejecutar
+  python Blender/materiales.py
+  blender -b --python-exit-code 1 -P Blender/edificio.py
+  python Blender/prueba.py
+La primera orden usa NumPy y Pillow. La segunda usa Blender 4.3 y sobrescribe
+el modelo, las vistas y la exportación. La última requiere NumPy. Para repetir
+el montaje usa una copia nueva del proyecto sin la escena ni Assets/Generado.

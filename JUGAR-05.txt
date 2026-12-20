@@ -1,0 +1,16 @@
+CARTÓGRAFO 0.5.0   /   EL ARCHIVO
+
+Abre Build\Ecos05\Cartografo.exe. Conserva los archivos que tiene al lado.
+En Unity 6000.3.15f1 abre Assets/Scenes/Ecos05.unity o usa Cartografo > Ecos del archivo.
+
+E inicia la apertura. Espera al destello antes de cruzar.
+WASD para caminar, ratón para mirar, Mayús izquierda para correr.
+Esc abre la pausa y los ajustes de sonido. Los pasos empiezan silenciados.
+R vuelve a la entrada.
+
+Al entrar en el vestíbulo verás a los dos visitantes junto al tablón. Para llegar a la escalera, toma el paso de la derecha y gira a la izquierda antes de los arcos. Cruza el rellano inferior hacia el pasillo del teléfono y busca el atajo junto al teléfono para entrar en el archivo.
+Frente a una marca de cinta azul mantén W unos 2,4 segundos. Suelta W para suspender el cruce y pulsa S para cancelar.
+
+Los modelos editables están en Blender/Revision05/Conjunto.blend y Blender/Revision04/Civiles.blend.
+Personajes Nathan y Sophia de Renderpeople. Referencias en Blender/Revision04/Fuentes.md.
+Las instrucciones anteriores se conservan en JUGAR-02.txt.

@@ -1,0 +1,257 @@
+import bpy,math,json,sys
+from math import sin,cos,pi
+from mathutils import Vector
+from pathlib import Path
+out=Path(__file__).resolve().parent
+root=out.parents[1]
+src=(root/'Blender/edificio.py').read_text(encoding='utf8')
+src=src[:src.index('# Reloj')].replace(' wall(i*18,2,.22,28,5.6)',' if i==-1:wall(-18,2,.22,28,5.6)').replace('box(\'Metal\',-10,12.76','if False:box(\'Metal\',-10,12.76')
+src=src[:src.index("box('Roble',-10.13")]+src[src.index('for y in [11.4'):]
+src=src[:src.index('# Cable')]+src[src.index('for x in [-16,-12'):]
+src=src.replace("range(-14,-5,2)","[-14,-12,-8,-6]")
+src=src.replace('wall(2.1,4,3.5,.35,2.55)','wall(4.6,-.99,.23,3.16,2.55)')
+exec(src.replace('parents[1]','parents[2]'))
+res=root/'Assets/Resources'
+for y,d in [(-8.5,7),(0,6),(10.5,11)]:wall(18,y,.22,d,5.6)
+for y in [-4,4]:wall(18,y,.22,2,.5,2.3)
+box('Terrazo',25,0,-.1,14,12,.2)
+roof(25,0,14,12,3.8)
+for y in [-6,6]:wall(25,y,14,.22,3.8)
+wall(32,0,.22,12,3.8)
+wall(23,0,6,.25,3.8)
+wall(29,2.9,.25,6,3.8)
+for x in [19,22,26,30]:
+ for y in [-3.6,3.6]:lamp(x,y,3.8, int(y>0))
+lamp(30.5,0,3.8,1)
+lamp(6.48,-1.62,5.6)
+lamp(-10,12.2,2.8,1)
+M={}
+def mat(k,h,rough=.52,metal=0,emit=0):
+ m=bpy.data.materials.new(k);M[k]=m;m.use_nodes=True
+ n=m.node_tree.nodes;link=m.node_tree.links.new
+ bs=n.get('Principled BSDF');rgb=[(v/255)**2.2 for v in bytes.fromhex(h)]+[1]
+ bs.inputs['Base Color'].default_value=rgb;bs.inputs['Roughness'].default_value=rough;bs.inputs['Metallic'].default_value=metal
+ if emit:
+  bs.inputs['Emission Color'].default_value=rgb;bs.inputs['Emission Strength'].default_value=emit
+  m.cycles.emission_sampling='NONE'
+ if (res/'Textures'/(k+'.png')).exists() or k in ['Roble','Terrazo','Baquelita','Yeso']:
+  coord=n.new('ShaderNodeTexCoord');mapping=n.new('ShaderNodeVectorMath');mapping.operation='MULTIPLY'
+  mapping.inputs[1].default_value=(.85,13,16) if k=='Roble' else (1,1,1)
+  link(coord.outputs['Object'],mapping.inputs[0])
+  noise=n.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value={'Roble':5,'Terrazo':95,'Baquelita':260}.get(k,55)
+  link(mapping.outputs[0],noise.inputs[0])
+  if (res/'Textures'/(k+'.png')).exists():
+   tex=n.new('ShaderNodeTexImage');tex.image=bpy.data.images.load(str(res/'Textures'/(k+'.png')));link(tex.outputs[0],bs.inputs[0])
+  else:
+   ramp=n.new('ShaderNodeValToRGB');a,b=ramp.color_ramp.elements;a.position=.35;b.position=.67
+   a.color=[v*(.8 if k=="Yeso" else .32) for v in rgb[:3]]+[1];b.color=rgb
+   link(noise.outputs[0],ramp.inputs[0]);link(ramp.outputs[0],bs.inputs[0])
+  bump=n.new('ShaderNodeBump');bump.inputs['Distance'].default_value=.002;bump.inputs['Strength'].default_value=.25
+  link(noise.outputs[0],bump.inputs['Height']);link(bump.outputs[0],bs.inputs['Normal'])
+ return m
+for k,h in dict(Papel='ffffff',Techo='ffffff',Moqueta='ffffff',Goma='ffffff',Verde='43605a',Marfil='f6e8cc',Tinta='191915',Zocalo='553824',Remate='94784c',Balda='aaa99a',Caja='ac926a',Rejilla='b5b194',Yeso='efe1b9',Apagada='827f70',Rojo='942918').items():mat(k,h,.88 if k in ['Papel','Techo','Moqueta'] else .5)
+mat('Metal','54544d',.29,.75);mat('Cromo','bdbcb0',.24,.84);mat('Roble','ae6538',.36);mat('Terrazo','a69c88',.27);mat('Baquelita','442521',.29)
+mat('Neon','ffebba',.4,0,7);mat('Frio','ceefff',.4,0,8)
+def obj(k,mesh,r=0):
+ o=bpy.data.objects.new(k,mesh);S.collection.objects.link(o);mesh.materials.append(M[k])
+ if r:
+  mod=o.modifiers.new('Canto','BEVEL');mod.width=r;mod.segments=4;mod.harden_normals=True
+  o.modifiers.new('Normales','WEIGHTED_NORMAL')
+ return o
+def cube(k,x,y,z,w,d,h,r=.004):
+ pts=[(i*w/2,j*d/2,l*h/2) for i in [-1,1] for j in [-1,1] for l in [-1,1]]
+ if k=='Roble' and abs(w-.394)<.0001:pts=[(i,j,l-math.copysign(1,x)*i*2.7/7) for i,j,l in pts]
+ m=bpy.data.meshes.new(k);m.from_pydata(pts,[],[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]);m.update()
+ uv=m.uv_layers.new()
+ for f in m.polygons:
+  a,b=[i for i in range(3) if abs(f.normal[i])<.7][:2]
+  for j in f.loop_indices:
+   p=m.vertices[m.loops[j].vertex_index].co+Vector((x,y,z));uv.data[j].uv=(p[a]/2.4,p[b]/2.4)
+ o=obj(k,m,min(r,min(w,d,h)*.47));o.location=(x,y,z);return o
+def rod(k,a,b,r):
+ p,q=Vector(a),Vector(b)
+ bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=r,depth=(q-p).length,location=(p+q)/2)
+ o=bpy.context.object;o.rotation_euler=(q-p).to_track_quat('Z','Y').to_euler();o.data.materials.append(M[k]);o.name=k
+ for f in o.data.polygons:f.use_smooth=len(f.vertices)==4
+ m=o.modifiers.new('Borde','BEVEL');m.width=min(.003,r*.18);m.segments=3
+ return o
+def pipe(k,pts,r):
+ c=bpy.data.curves.new(k,'CURVE');c.dimensions='3D';c.bevel_depth=r;c.bevel_resolution=4;c.use_fill_caps=True
+ s=c.splines.new('POLY');s.points.add(len(pts)-1)
+ for p,v in zip(s.points,pts):p.co=(*v,1)
+ return obj(k,c)
+def text(t,x,y,z,size,k='Tinta'):
+ c=bpy.data.curves.new(t,'FONT');c.body=t;c.align_x='CENTER';c.align_y='CENTER';c.size=size;c.extrude=.00035
+ o=obj(k,c);o.location=(x,y,z);o.rotation_euler.x=pi/2
+off={(2,-.9),(-4,-.9),(6,3.5),(-12,-7.5),(4,12.15),(-6,3.5),(-2,3.5),(2,-4),(-6,-4),(6,-.9),(-2,8),(6,8),(-10,8),(22,-3.6),(19,3.6),(30,-3.6),(26,3.6),(-7,12.15),(13.4,0),(-9.5,0),(0,-10.5)}
+for k,x,y,z,w,d,h in B:
+ if k in ['Neon','Frio'] and (x,y) in off:k='Apagada'
+ if k=='Metal' and w==.035 and h==1:rod(k,(x,y,z-.5),(x,y,z+.5),.016);continue
+ cube(k,x,y,z,w,d,h,.025 if k in ['Papel','Roble'] else .004)
+for x,y,z,c in L:
+ if (x,y) in off:continue
+ a=bpy.data.lights.new('Tubo','AREA');a.shape='RECTANGLE';a.size=1.09;a.size_y=.48
+ a.energy=16 if z>4 else 11
+ if x>18:a.energy=24
+ if x==6.48:a.energy=32
+ if x==-10 and y==12.2:a.energy=18
+ a.color=(.68,.88,1) if c else (1,.83,.57)
+ o=bpy.data.objects.new('Tubo',a);S.collection.objects.link(o);o.location=(x,y,z+.05)
+
+# Arcos del pasaje
+for x in [20,24,28]:
+ for y in [-5.35,-1.85]:
+  rod('Yeso',(x,y,0),(x,y,2.4),.26);rod('Terrazo',(x,y,0),(x,y,.27),.31)
+  rod('Yeso',(x,y,2.1),(x,y,2.25),.34)
+  solids.append([x,1.15,y,.55,2.3,.55])
+ for i in range(40):
+  def profile(j):
+   t=pi*j/40
+   return -3.6+1.49*cos(t),2.21+1.15*sin(t)
+  pts=[(x+u,v,z) for u in [-.235,.235] for v,h in [profile(i),profile(i+1)] for z in [h,3.8]]
+  m=bpy.data.meshes.new('Dovela');m.from_pydata(pts,[],[(0,2,3,1),(4,5,7,6),(0,4,6,2),(1,3,7,5)]);obj('Yeso',m)
+ for y,d in [(-5.55,.92),(-1.05,2.13)]:cube('Yeso',x,y,3,.47,d,1.6)
+for x in range(19,32):
+ cube('Metal',x,0,.001,.006,12,.002)
+for y in range(-5,6):cube('Metal',25,y,.001,14,.006,.002)
+# Banco
+for x,y in [(25.9,-.85),(-3.55,4.93)]:
+ anteriores=set(S.objects)
+ solids.append([x,.44,y,2.22,.88,.57])
+ for i in range(5):cube('Roble',x,y-.22+i*.11,.45,2.24,.099,.048,.015)
+ for i in range(4):cube('Roble',x,y+.24+i*.022,.59+i*.104,2.24,.045,.093,.014).rotation_euler.x=-.19
+ for u in [-1.077,1.077]:
+  X=x+u
+  for v in [-.18,.18]:
+   rod('Metal',(X,y+v*1.3,.035),(X,y+v,.41),.027);rod('Tinta',(X,y+v*1.3,0),(X,y+v*1.3,.045),.032)
+  rod('Metal',(X,y-.255,.4),(X,y+.25,.4),.026);rod('Metal',(X,y+.24,.4),(X,y+.35,.92),.024)
+  pipe('Metal',[(X,y-.18,.44),(X,y-.18,.61)]+[(X,y-.1-.08*cos(t),.61+.08*sin(t)) for t in np.linspace(0,pi/2,16)]+[(X,y+.29,.69)],.019)
+  cube('Roble',X,y+.067,.713,.065,.37,.036,.017)
+ for i in range(4):
+  for u in [-1.077,1.077]:rod('Cromo',(x+u,y+.20+i*.022,.59+i*.104),(x+u,y+.23+i*.022,.59+i*.104),.006)
+# El banco se orienta hacia la ventanilla y el reloj queda sobre el mostrador.
+from mathutils import Matrix
+def situar(grupo,centro,destino,angulo,escala=1):
+ a=Matrix.Translation(destino)@Matrix.Rotation(angulo,4,'Z')@Matrix.Scale(escala,4)@Matrix.Translation(-Vector(centro))
+ bpy.context.view_layer.update()
+ for part in set(S.objects)-grupo:part.matrix_world=a@part.matrix_world
+situar(anteriores,(-3.55,4.93,0),(5.31,-.85,0),pi/2)
+solids[-1]=[5.31,.44,-.85,.57,.88,2.24]
+anteriores=set(S.objects)
+# Reloj
+for k,y,r in [('Baquelita',5.81,.313),('Cromo',5.767,.294),('Marfil',5.755,.28)]:
+ rod(k,(-3.5,y,2),(-3.5,5.874,2),r)
+for i in range(60):
+ a=i*pi/30
+ cube('Tinta',-3.5+.254*sin(a),5.75,2+.254*cos(a),.008 if i%5==0 else .003,.003,.026 if i%5==0 else .011).rotation_euler.y=a
+ if i%5==0:text(str(i//5 or 12),-3.5+.206*sin(a),5.747,2+.206*cos(a),.052)
+for a,l,k in [(0,.224,'Tinta'),(pi/2,.154,'Tinta'),(3.9,.23,'Rojo')]:
+ cube(k,-3.5+l/2*sin(a),5.735,2+l/2*cos(a),.004 if k=='Rojo' else .014,.005,l).rotation_euler.y=a
+rod('Rojo',(-3.5,5.72,2),(-3.5,5.74,2),.016)
+situar(anteriores,(-3.5,5.874,2),(7.87,-.6,2.22),-pi/2,.74)
+# Teléfono mural. Coordenadas de fabricación en milímetros.
+def P(x,d,z):return Vector((-10+x*.001,12.878-d*.001,1.43+z*.001))
+def slab(k,x,d,z,w,t,h,r):
+ return cube(k,*P(x,d,z),w*.001,t*.001,h*.001,r*.001)
+def pin(k,x,d,z,r,t):
+ return rod(k,P(x,d,z),P(x,d+t,z),r*.001)
+def label(t,x,d,z,h,k='Tinta'):
+ text(t,*P(x,d,z),h*.001,k)
+def finish(k,col,rough,metal=0):
+ m=mat(k,col,rough,metal);nt=m.node_tree;bs=nt.nodes.get('Principled BSDF')
+ bs.inputs['Coat Weight'].default_value=.21
+ bs.inputs['Coat Roughness'].default_value=.24
+ nodes=nt.nodes;link=nt.links.new
+ xyz=nodes.new('ShaderNodeTexCoord')
+ for scale,lo,hi,socket in [(36,rough-.085,rough+.13,'Roughness'),(1450,0,1,'Normal')]:
+  noise=nodes.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=scale;noise.inputs['Detail'].default_value=3
+  link(xyz.outputs['Object'],noise.inputs[0])
+  if socket=='Normal':
+   b=nodes.new('ShaderNodeBump');b.inputs['Strength'].default_value=.21;b.inputs['Distance'].default_value=.000045
+   link(noise.outputs[0],b.inputs['Height']);link(b.outputs[0],bs.inputs[socket])
+  else:
+   b=nodes.new('ShaderNodeMapRange');b.inputs['To Min'].default_value=lo;b.inputs['To Max'].default_value=hi
+   link(noise.outputs[0],b.inputs[0]);link(b.outputs[0],bs.inputs[socket])
+finish('ABS','d1c5a5',.34);finish('Granate','66231d',.25);finish('Junta','261e1b',.5)
+finish('Grafito','3e3931',.32);finish('Niquel','c8b99a',.35,.72)
+finish('Tecla','ede3c8',.29);finish('Goma negra','241d19',.54)
+def signed(v,f):return math.copysign(abs(v)**f,v)
+def loft(k,profiles,vertical=False,sub=2):
+ n=64;pts=[];faces=[]
+ for a,x,y,w,h,e in profiles:
+  for i in range(n):
+   t=2*pi*i/n;u=x+signed(cos(t),2/e)*w;v=y+signed(sin(t),2/e)*h
+   pts.append(P(u,v,a) if vertical else P(u,a,v))
+ for i in range(len(profiles)-1):
+  for j in range(n):
+   a=i*n+j;b=i*n+(j+1)%n;faces.append((a,b,b+n,a+n))
+ faces.extend([tuple(reversed(range(n))),tuple(range(len(pts)-n,len(pts)))])
+ if vertical:faces=[f[::-1] for f in faces]
+ m=bpy.data.meshes.new(k);m.from_pydata(pts,[],faces);m.update();o=obj(k,m)
+ for f in m.polygons:f.use_smooth=True
+ mod=o.modifiers.new('Molde','SUBSURF');mod.levels=1;mod.render_levels=sub
+ return o
+def shell(k,rows):return loft(k,[(d,0,0,w,h,7) for d,w,h in rows])
+shell('Grafito',[(0,86,126),(1,90,130),(4,92,132),(11,92,132),(12,91,131)])
+shell('Junta',[(10,90,130),(14,91,131),(16,90,130)])
+shell('ABS',[(13,90,130),(14,92,132),(18,93,133),(34,92,132),(47,90,130),(53,88,128),(58,83,123),(59,76,116),(59,64,100)])
+# Cerco de la placa y marco de papel
+def panel(k,d,x,z,w,h,b):
+ loft(k,[(d+delta,x,z,w-r,h-r,11) for delta,r in [(0,1),(.4,0),(b-.6,0),(b,1),(b,3)]])
+panel('Junta',58,36,0,46,109,3)
+panel('Niquel',60,36,0,45,108,3)
+panel('Grafito',62,36,0,43.6,106.6,3)
+panel('Junta',65,36,66,34,14,2)
+slab('Marfil',36,67.1,66,64,1,24,.4)
+label('ARCHIVO',36,67.8,71,5)
+label('2 0 3',36,67.8,61.5,10)
+for z in [91,-91]:
+ for x in [9,63]:
+  pin('Junta',x,65,z,3.55,.55);pin('Niquel',x,65.4,z,2.95,1)
+  slab('Tinta',x,66.45,z,4.4,.15,.65,.05).rotation_euler.y=x*.12+z
+for j,ch in enumerate('123456789*0#'):
+ x=12+j%3*24;z=30-j//3*22
+ panel('Junta',65,x,z,10.7,9.7,1.2)
+ loft('Tecla',[(d,x,z,w,h,5) for d,w,h in [(65,9.4,8.4),(67,9.5,8.5),(71,9.1,8.1),(72,8,7),(72.3,6,5),(72.12,3,2)]])
+ label(ch,x,72.55,z,10.5)
+ if ch=='5':pin('ABS',x,72.45,z-5.3,.8,.48)
+for j in range(7):
+ w=27-abs(j-3)**2*.67
+ slab('Junta',36,65.2,-52-j*4.1,w*2,1.6,2.4,.8)
+ slab('Niquel',36,65.4,-53.3-j*4.1,w*2,.4,.32,.1)
+# Horquilla, apoyos y cápsulas giradas hacia la base
+for sign in [-1,1]:
+ z=sign*90
+ pin('Grafito',-48,57,z,35,6);pin('Junta',-48,63,z,32,5)
+ for x in [-81,-15]:slab('ABS',x,76,z-4,9,44,29,4)
+ if sign==1:slab('Niquel',-48,80,54,49,39,9,4)
+ for k,d,r,l in [('Granate',68,30,7),('Junta',75,31,1.6),('Granate',76.6,32,6),('Junta',82.6,31,.85)]:
+  pin(k,-48,d,z,r,l)
+# Auricular continuo con perfil ahusado y extremos acampanados
+rows=[(0,127,17,14,3.3),(38,125,18,14,3.2),(54,122,19,15,3),(61,118,20,18,2.8),(67,109,23,26,2.5),(73,107,27,28,2.4),(84,106,32,27,2.2),(94,105,32,25,2.2),(105,104,29,23,2.2),(114,102,22,19,2),(120,100,14,14,2),(123,99,7,8,2),(124,99,3,4,2)]
+loft('Granate',[(s*z,-48,d,w,h,e) for s,seq in [(-1,rows[:0:-1]),(1,rows)] for z,d,w,h,e in seq],True)
+for x,d,z in [(-48,100,-118),(23,31,-128)]:
+ for j in range(6):rod('Goma negra',P(x,d,z-j*2.7),P(x,d,z-j*2.7-3),(.0065-j*.0006))
+pts=[]
+for t in np.linspace(0,1,2600):
+ t=float(t);a=t*pi;theta=t*2*pi*104
+ center=P(-48+71*(.5-.5*cos(a)),100-69*(.5-.5*cos(a)),-132-10*t-287*sin(a))
+ tangent=Vector((35.5*pi*sin(a),34.5*pi*sin(a),-10-287*pi*cos(a))).normalized()
+ n=Vector((-.697,.717,0));v=tangent.cross(n)
+ pts.append(center+.0044*min(1,t*45,(1-t)*45)*(cos(theta)*n+sin(theta)*v))
+pipe('Goma negra',pts,.00138)
+solids.append([-10,1.43,12.80,.185,.27,.15])
+(out/'colisiones.json').write_text(json.dumps(solids))
+cam=bpy.data.cameras.new('Vista');o=bpy.data.objects.new('Vista',cam);S.collection.objects.link(o);S.camera=o
+S.render.engine='CYCLES';S.cycles.samples=12;S.cycles.max_bounces=4;S.cycles.use_denoising=True;S.cycles.denoiser='OPENIMAGEDENOISE'
+S.render.resolution_x=960;S.render.resolution_y=540;S.render.resolution_percentage=100
+S.view_settings.view_transform='AgX';S.view_settings.exposure=-.85
+S.world=bpy.data.worlds.new('Sin exterior');S.world.color=(0,0,0)
+bpy.ops.file.pack_all()
+views=[('Espera',(6.34,-5.18,1.42),(6.44,-.38,1.26),21),('Asiento',(7.61,-2.36,1.19),(5.23,-.88,.75),29),('Detalle',(-9.77,12.36,1.53),(-10,12.795,1.428),34),('Mural',(-10.31,11.93,1.53),(-10,12.79,1.34),31)]
+for i,(name,p,q,f) in enumerate(views):
+ if '--sala' in sys.argv and i>=2:break
+ o.location=p;o.rotation_euler=(Vector(q)-Vector(p)).to_track_quat('-Z','Y').to_euler();cam.lens=f
+ S.render.filepath=str(out/(name+'.png'))
+ if i==0:bpy.ops.wm.save_as_mainfile(filepath=str(out/'Revision03.blend'))
+ bpy.ops.render.render(write_still=True)

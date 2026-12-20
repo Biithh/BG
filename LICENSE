@@ -1,0 +1,46 @@
+Cartógrafo
+Copyright (c) 2026 Axel (Biithh)
+
+==============================================================================
+1. CÓDIGO (archivos .cs, .shader, .py y demás código fuente)
+==============================================================================
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+2. CONTENIDO ARTÍSTICO (modelos, mallas, texturas, sonidos, escenas, renders,
+   imágenes y documentos de diseño)
+==============================================================================
+
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
+(CC BY-NC-SA 4.0)
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+Puedes copiar, modificar y compartir este contenido citando a "Cartógrafo — Axel
+(Biithh)", sin uso comercial y publicando tus cambios con la misma licencia.
+
+==============================================================================
+3. MATERIAL DE TERCEROS
+==============================================================================
+
+No se incluye en este repositorio material de terceros cuya licencia impida su
+redistribución (por ejemplo, modelos de Renderpeople). Cualquier material de
+terceros que se añada en el futuro conserva su propia licencia.
