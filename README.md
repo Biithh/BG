@@ -20,13 +20,13 @@ objetivos obligatorios: solo caminar, orientarse y descubrir.
 
 ```powershell
 git lfs install
-git clone https://github.com/Biithh/Cartografo.git
+git clone https://github.com/Biithh/BG.git
 ```
 
 Sin Git LFS solo se descargan "punteros" de texto y Unity mostrará los modelos vacíos.
 Si eso pasa, entra en la carpeta y ejecuta `git lfs pull`.
 
-Luego, en **Unity Hub → Add → Add project from disk**, elige la carpeta clonada.
+Se descarga en una carpeta llamada `BG`. Luego, en **Unity Hub → Add → Add project from disk**, elige la carpeta clonada.
 La primera apertura tarda: Unity regenera la carpeta `Library`.
 
 ## Jugar en el editor
