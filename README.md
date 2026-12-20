@@ -63,6 +63,21 @@ repositorio: se regeneran ejecutando el script de la revisión correspondiente c
 - Grabaciones de partidas, compilaciones (`Build/`), `Library/`, registros y copias
   de seguridad de Blender.
 
+## Conectar Claude a Unity y Blender (MCP, opcional)
+
+El proyecto ya incluye el paquete **MCP for Unity** (`com.coplaydev.unity-mcp`) en
+`Packages/manifest.json`. Para que tu asistente (Claude, Cursor, VS Code…) controle
+Unity y Blender:
+
+1. Instala `uv`: `winget install --id=astral-sh.uv -e` y abre una terminal nueva.
+2. **Blender**: `uvx mcp-for-blender setup` instala y activa el addon y configura tus
+   clientes. Abre Blender, pulsa **N** en la vista 3D, pestaña **MCP for Blender** →
+   *Connect*.
+3. **Unity**: abre el proyecto, ve a **Window → MCP for Unity**, pulsa *Start Server*
+   y luego *Configure All Detected Clients*. Para Claude Code a mano:
+   `claude mcp add --transport http unityMCP http://localhost:8080/mcp`
+4. Reinicia el asistente para que vea las nuevas herramientas.
+
 ## Colaborar
 
 1. Crea una rama: `git checkout -b mi-cambio`
