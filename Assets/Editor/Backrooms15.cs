@@ -139,7 +139,7 @@ public static class Backrooms15
             var tint=C3(m["color"],alpha);
             if(name=="Moqueta")tint=new Color(1.19f,1.15f,1.1f);
             if(name=="Maniqui")tint=new Color(.764f,.743f,.702f);
-            if(name=="Marfil" || name=="Porcelana" || name=="Blanco" || name=="Yeso")tint=tint.gamma;
+            if(name=="Marfil" || name=="Porcelana" || name=="Blanco" || name=="Yeso" || name=="Carcasa" || name=="BiselTV")tint=tint.gamma;
             if(name=="Laton")tint=new Color(.89f,.654f,.357f);
             if(name=="PET")tint=new Color(.33f,.619f,.811f,.31f);
             if(name=="AguaReal")tint=new Color(.36f,.613f,.706f,.44f);
@@ -181,7 +181,10 @@ public static class Backrooms15
             if (m.ContainsKey("cutout")) { mat.SetFloat("_AlphaClip", 1); mat.SetFloat("_Cutoff", .5f); mat.EnableKeyword("_ALPHATEST_ON"); mat.renderQueue = (int)RenderQueue.AlphaTest; }
             mat.SetFloat("_EnvironmentReflections", 1); mat.SetFloat("_SpecularHighlights", 1);
             BaseShaderGUI.SetMaterialKeywords(mat, UnityEditor.Rendering.Universal.ShaderGUI.LitGUI.SetMaterialKeywords);
-            if(name=="Pantalla")mat.SetTexture("_EmissionMap",b);
+            if(name=="Pantalla"){
+                mat.SetTexture("_EmissionMap",b);
+                mat.SetColor("_EmissionColor",C3(m["emission"])*.74f);
+            }
             if (m.ContainsKey("emission")) { mat.EnableKeyword("_EMISSION"); mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; }
             EditorUtility.SetDirty(mat); porNombre[name] = mat;
         }
@@ -202,6 +205,47 @@ public static class Backrooms15
         return porNombre;
     }
 
+
+    // Grupos de herrajes y piezas pequeñas de esta exportación para los que
+    // el empaquetador de UV2 de Unity devolvió triángulos de área nula.
+    // Usan luz interpolada como las hojas móviles. Se conserva la UV del material.
+    static readonly HashSet<string> DetallesConSondas = new HashSet<string>{
+        "Vivo_3_0","Gris_0_3","Marfil_1_0","Negro_0_3","Negro_0_2",
+        "Porcelana_1_2","Porcelana_3_0","Porcelana_0_0","Porcelana_1_4",
+        "Porcelana_0_2","Porcelana_5_0","Porcelana_4_1","Porcelana_4_0",
+        "Acero_2_1","Acero_1_4","Acero_3_0","Acero_1_0","Acero_1_3",
+        "Acero_4_1","Acero_0_0","Acero_5_0","Acero_4_0","Acero_2_4"
+    };
+    static void IluminarDetalles(MeshRenderer mr)
+    {
+        var flags=GameObjectUtility.GetStaticEditorFlags(mr.gameObject);
+        GameObjectUtility.SetStaticEditorFlags(mr.gameObject,flags & ~(StaticEditorFlags.ContributeGI|StaticEditorFlags.BatchingStatic));
+        mr.receiveGI=ReceiveGI.LightProbes;
+        mr.lightmapIndex=-1;
+        mr.lightProbeUsage=LightProbeUsage.BlendProbes;
+        EditorUtility.SetDirty(mr);
+    }
+
+    public static void ActualizarDetallesEnLote()
+    {
+        if (!Application.isBatchMode || Lightmapping.isRunning)throw new InvalidOperationException();
+        var scene=EditorSceneManager.OpenScene(ESCENA);
+        if(LightmapSettings.lightmaps.Length==0 || LightmapSettings.lightProbes==null || LightmapSettings.lightProbes.count==0)
+            throw new InvalidOperationException("Falta la iluminación precalculada");
+        var piezas=GameObject.Find("Backrooms").GetComponentsInChildren<MeshRenderer>()
+            .Where(m=>DetallesConSondas.Contains(m.name)).ToArray();
+        if(piezas.Length!=DetallesConSondas.Count)throw new InvalidOperationException("Revisar grupos "+piezas.Length);
+        foreach(var mr in piezas)IluminarDetalles(mr);
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        EditorSceneManager.OpenScene(ESCENA);
+        var total=GameObject.Find("Backrooms").GetComponentsInChildren<MeshRenderer>()
+            .Count(m=>DetallesConSondas.Contains(m.name) && m.lightProbeUsage==LightProbeUsage.BlendProbes
+                && (GameObjectUtility.GetStaticEditorFlags(m.gameObject)&StaticEditorFlags.ContributeGI)==0);
+        if(total!=piezas.Length || LightmapSettings.lightmaps.Length==0)throw new InvalidOperationException("Revisar sondas");
+        Debug.Log("BR15 piezas con sondas "+total+" puntos "+LightmapSettings.lightProbes.count);
+        Compilar();
+    }
 
     [MenuItem("Cartografo/Backrooms 15/2 Montar escena")]
     public static void Montar()
@@ -238,6 +282,7 @@ public static class Backrooms15
             if(n.StartsWith("Carcasa")||n.StartsWith("BiselTV"))escala=5f;
             if(n.StartsWith("Grifo")||n.StartsWith("Acero"))escala=6;
             so.FindProperty("m_ScaleInLightmap").floatValue = escala; so.ApplyModifiedPropertiesWithoutUndo();
+            if(r is MeshRenderer detalle && DetallesConSondas.Contains(n))IluminarDetalles(detalle);
         }
         // colisiones de cajas
         var colRoot = new GameObject("Colisiones"); GameObject grupo = null; int c = 0;
@@ -354,7 +399,7 @@ public static class Backrooms15
         foco.gameObject.AddComponent<UniversalAdditionalLightData>().usePipelineSettings=false;
         foco.enabled=false;ex.linterna=foco;
         var views=(Dictionary<string,object>)((Dictionary<string,object>)Json.Parse(File.ReadAllText("Blender/Revision15/layout.json")))["views"];
-        ex.vistas="Inicio,Nave,Curva0,Curva0F,Fuente,ManiquiF,Paso2,Paso2F,Tele,Tubo,Archivo,Doble,Estantes,Escalera,Maquina,OscuroF,Pasillo,Casa,Azulejo,Sofas,TeleF,ArchivoF,DobleF,EstantesF,Abierta,Cruce,CruceF,Pasos,PasosF,PasilloEste,PasilloEsteF".Split(',');
+        ex.vistas="Inicio,Nave,Curva0,Curva0F,Fuente,ManiquiF,Paso2,Paso2F,Tele,Tubo,Archivo,Doble,Estantes,Escalera,Maquina,OscuroF,Pasillo,Casa,Azulejo,Sofas,TeleF,ArchivoF,DobleF,EstantesF,Abierta,Cruce,CruceF,Pasos,PasosF,PasilloEste,PasilloEsteF,Cama,CamaF".Split(',');
         ex.origenes=ex.vistas.Select(n=>U((List<object>)((List<object>)views[n=="Abierta"?"Paso2":n.TrimEnd('F')])[0])).ToArray();
         ex.objetivos=ex.vistas.Select(n=>U((List<object>)((List<object>)views[n=="Abierta"?"Paso2":n.TrimEnd('F')])[1])).ToArray();
         // iluminación: todo horneado, sin cielo
@@ -375,6 +420,26 @@ public static class Backrooms15
         var lista = EditorBuildSettings.scenes.Where(s => s.path != ESCENA).ToList();
         lista.Insert(0, new EditorBuildSettingsScene(ESCENA, true)); EditorBuildSettings.scenes = lista.ToArray();
         Debug.Log("Backrooms15: escena montada, " + all.Length + " mallas, " + tris + " triángulos, " + c + " colisiones");
+    }
+
+    public static void PrepararDemoEnLote()
+    {
+        if (!Application.isBatchMode || Lightmapping.isRunning)
+            throw new InvalidOperationException("Usar en modo por lotes sin horneado activo");
+        if (Environment.GetCommandLineArgs().Contains("-soloGeometria15")) {
+            var mi = AssetImporter.GetAtPath(DIR + "Backrooms15.fbx") as ModelImporter;
+            var remaps = mi.GetExternalObjectMap();
+            var materiales = Materiales();
+            if (!materiales.Values.All(m => remaps.Values.Contains(m)))
+                throw new InvalidOperationException("Reimportar el nivel con todos los materiales");
+        } else Importar();
+        Montar();
+        if (!Lightmapping.Bake() || LightmapSettings.lightmaps.Length == 0)
+            throw new InvalidOperationException("Faltan los mapas de iluminación");
+        EditorSceneManager.SaveOpenScenes();
+        AssetDatabase.SaveAssets();
+        Debug.Log("BR15 HORNEADO " + LightmapSettings.lightmaps.Length);
+        Compilar();
     }
 
     [MenuItem("Cartografo/Backrooms 15/4 Compilar Windows")]

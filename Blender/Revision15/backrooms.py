@@ -1454,10 +1454,13 @@ def crt_mask(k,rings,glass=False):
                 for j in range(len(ring)):
                     b.faces.new((ring[j-1],ring[j],last[j],last[j-1])).smooth=True
             last=ring
-        if glass:b.faces.new(last).smooth=True
+        if glass:
+            center=b.verts.new((.041,.292,1.015))
+            for j in range(len(last)):
+                b.faces.new((last[j],last[j-1],center)).smooth=True
     add_mesh(k,mesh,gcrt)
 crt_mask('Carcasa',[(1.073,.272),(1.05,.293),(1.026,.296),(1.007,.295),(.99,.288)])
-crt_mask('Pantalla',[(1-i*.045,.292) for i in range(23)],True)
+crt_mask('Pantalla',[(1-i/23,.292) for i in range(23)],True)
 for z in (1.078,1.166):
     knob('Grafito',gcrt,(-.27,.254,z),[(.038,0),(.038,.004),(.033,.008)],48)
     knob('Acero',gcrt,(-.27,.261,z),[(.026,0),(.03,.004),(.03,.019),(.027,.022)],48)
@@ -1552,9 +1555,21 @@ floor_lamp(cx0 + 6.6, cy0 + 2.0); floor_lamp(cx1 - .7, cy1 - .7, on=False)
 coffee_table(cx0 + 3.3, cy0 + 3.6, cx0 + 4.7, cy0 + 4.4, .45)
 # Dormitorio a oscuras con un maniquí en la esquina
 dx0, dy0, dx1, dy1 = [v * C for v in ZONES['dormitorio'][0]]; dx1 += C; dy1 += C
-bed(dx0 + 2.2, dy1 - 1.4, math.pi * 0)
+bed(dx0 + 4.3, dy1 - 1.32, math.pi * 0)
 mannequin(dx1 - .7, dy1 - .7, math.pi * 1.25)
-box('Roble', dx0 + .3, dy1 - 3.2, 0, dx0 + .8, dy1 - 2.6, .55)
+mesita=frame(dx0+3.42,dy1-.63,0,math.pi)
+for side in (-1,1):
+    for front in (-1,1):
+        lathe('Barniz',[(.014,0),(.016,.01),(.021,.116)],mesita@frame(.195*side,.233*front),24)
+    part('Madera',mesita,(.221*side,0,.319),(.023,.55,.416),.003)
+part('Madera',mesita,(0,-.262,.315),(.42,.019,.405),.002)
+part('Barniz',mesita,(0,0,.534),(.50,.60,.032),.007,5)
+for h in (.116,.348):
+    part('Roble',mesita,(0,0,h),(.426,.55,.021),.003)
+part('Madera',mesita,(0,.24,.438),(.411,.052,.149),.004)
+part('Roble',mesita,(0,.274,.438),(.411,.018,.147),.004)
+knob('Laton',mesita,(0,.282,.438),[(.017,0),(.017,.003),(.009,.005),(.007,.014),(.015,.021),(.016,.027),(.013,.031),(.005,.034)],32)
+COLL.append([dx0+3.42,dy1-.63,.275,.50,.60,.55])
 POINTS.append((dx0 + 4.0, dy0 + 4.0, 2.3, 24, (1, .85, .65)))   # algo de luz que entra
 # La galería tiene un sofá que mira a la nave
 sofa(40.0, 38.7, math.pi, z=GZ, k='TerciopeloOcre', seats=2)
@@ -1695,6 +1710,10 @@ VIEWS['Estantes'] = ((6.1,37.94,1.48),(7.7,36.57,1.02))
 for ii,(xx,yy,zz,ang) in enumerate(LEAVES[:8]):
     ff=frame(xx,yy,0,math.radians(ang))
     VIEWS['Paso'+str(ii)]=(tuple(ff@Vector((.12,1.65,1.46))),tuple(ff@Vector((0,.0,1.137))))
+VIEWS.update({'Cruce':((20.57,13.18,1.61),(24.57,15.2,1.05)),
+              'Pasos':((16.7,13.18,1.61),(21.5,14.53,1.23)),
+              'PasilloEste':((20.03,13,1.61),(29,13,1.37)),
+              'Cama':((dx0+1.3,dy1-2.7,1.5),(dx0+4.3,dy1-1.32,.45))})
 look_at(*VIEWS['Nave'])
 layout = dict(cell=C, size=[W * C, H * C], spawn=[ix0 + 1.2, iy0 + 1.0, 0],
               rooms=[dict(kind=r['kind'], h=r['h'], floor=r['floor'], wall=r['wall'], dark=r.get('dark', False),
@@ -1814,7 +1833,6 @@ VIEWS.update({
     'SofaPana':   ((zx0 + 2.7, zy0 + 4.3, 1.15), (zx0 + 3.0, zy0 + 2.4, .5)),
     'SofaVelvet': ((zx0 + 6.0, zy0 + 3.9, 1.2), (zx0 + 6.6, zy0 + 2.0, .5)),
     'Hundido':    ((zx0 + 5.0, zy0 + 4.6, 1.3), (zx0 + 6.9, zy0 + 6.9, .2)),
-    'Cama':       ((dx0 + 3.9, dy1 - 3.2, 1.5), (dx0 + 2.2, dy1 - 1.4, .45)),
 })
 want = [a for a in ARGS if a in VIEWS or a == 'Planta']
 for k in want:

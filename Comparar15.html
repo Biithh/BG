@@ -10,11 +10,11 @@
 const el=s=>document.querySelector(s), slider=el('input'),mode=el('select')
 function update(){el('main').style.setProperty('--p',slider.value+'%');el('#l').hidden=+slider.value<21;el('#r').hidden=+slider.value>79}
 slider.oninput=update
-const views={Pasos:'Arcos',Paso2:'Puerta',Tele:'Televisor',Tubo:'Pantalla',Cruce:'Cruce',PasilloEste:'Pasillo este',Archivo:'Archivo',Doble:'Estantes',Estantes:'Almacén',Curva0:'Galería',Nave:'Nave',Sofas:'Sofás',Inicio:'Entrada'}
+const views={Pasos:'Arcos',Paso2:'Puerta',Cama:'Dormitorio',Tele:'Televisor',Tubo:'Pantalla',Cruce:'Cruce',PasilloEste:'Pasillo este',Archivo:'Archivo',Doble:'Estantes',Estantes:'Almacén',Curva0:'Galería',Nave:'Nave',Sofas:'Sofás',Inicio:'Entrada'}
 function setup(){
  const door=mode.selectedIndex===2,light=mode.selectedIndex===1,game='Build/Backrooms15/Prueba/'
  el('nav').replaceChildren()
- for(const key of (door?['Paso2']:light?['Pasos','Tele','Doble','Estantes','Archivo','Cruce','PasilloEste','Paso2','Curva0']:Object.keys(views))){
+ for(const key of (door?['Paso2']:light?['Pasos','Tele','Doble','Estantes','Archivo','Cruce','PasilloEste','Paso2','Cama','Curva0']:Object.keys(views))){
  const btn=document.createElement('button');btn.textContent=views[key];el('nav').append(btn)
  btn.onclick=()=>{document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)))
  el('#right').src=el('#raw').href=game+(door?'Abierta':key+(light?'F':''))+'.png'
