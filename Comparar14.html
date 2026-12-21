@@ -1,0 +1,29 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cartógrafo · Revisión 14</title>
+<style>
+*{box-sizing:border-box}body{background:#121310;color:#efefe6;font:15px system-ui;margin:0 auto;width:min(95vw,1480px,132vh)}header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between;margin:16px 0}header{font-weight:620;letter-spacing:.13em}button,select{font:inherit;background:#1a1b18;color:#eee;border:1px solid #44473e;border-radius:20px;padding:7px 13px;cursor:pointer}button[aria-pressed=true]{color:#252719;background:#e6d9a1}button:hover{border-color:white}main{position:relative;overflow:hidden;aspect-ratio:16/9;margin-top:16px;background:black;--p:50%}img,input{position:absolute;inset:0;width:100%;height:100%;margin:0}#left{clip-path:inset(0 calc(100% - var(--p)) 0 0)}input{opacity:0;cursor:ew-resize;touch-action:pan-y}main:focus-within{outline:2px solid #e6d9a1}i{position:absolute;height:100%;width:2px;background:#fff;left:var(--p);pointer-events:none;box-shadow:0 0 4px #000}i:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:100%;background:white;color:#1b2929;font:24px/38px system-ui;width:38px;text-align:center}b{position:absolute;bottom:12px;padding:7px 12px;border-radius:5px;font-weight:550;font-size:13px;background:#111510df}#l{left:12px}#r{right:12px}a{color:#e6d9a1}footer{color:#b4b8aa;font-size:14px}
+</style>
+<header>CARTÓGRAFO · 14<select aria-label="Comparación"><option>Blender y Unity</option><option>Linterna apagada y encendida</option></select></header>
+<nav aria-label="Vistas"></nav>
+<main><img id="right" alt="Vista derecha"><img id="left" alt="Vista izquierda"><b id="l"></b><b id="r"></b><i></i><input aria-label="Porcentaje visible de la vista izquierda" type="range" min="0" max="100" step=".1" value="50"></main>
+<footer><span>Arrastra la línea o usa las flechas para comparar. Las capturas de Unity proceden de la demo de Windows.</span><a id="raw" target="_blank">Abrir captura</a></footer>
+<script>
+const el=s=>document.querySelector(s), slider=el('input'),mode=el('select')
+function update(){el('main').style.setProperty('--p',slider.value+'%');el('#l').hidden=+slider.value<21;el('#r').hidden=+slider.value>79}
+slider.oninput=update
+const views={Curva0:'Arco',Fuente:'Fuente',Grifos:'Grifos',Detalle:'Enchufe',Pomo2:'Pomo',Maniqui:'Maniquí',Maquina:'Expendedora',Nave:'Nave',Sofas:'Sofás',Escalera:'Escalera',Inicio:'Entrada',Pasillo:'Pasillo'}
+function setup(){
+ const light=mode.selectedIndex,game='Build/Backrooms14/Prueba/'
+ el('nav').replaceChildren()
+ for(const key of (light?['Maniqui','Curva0']:Object.keys(views))){
+ const btn=document.createElement('button');btn.textContent=views[key];el('nav').append(btn)
+ btn.onclick=()=>{document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)))
+ el('#right').src=el('#raw').href=game+key+(light?'F':'')+'.png'
+ el('#left').src=(light?game:'Blender/Revision14/Vistas/')+key+'.png'
+ el('#l').textContent=light?'Apagada':'Blender · Cycles'
+ el('#r').textContent=light?'Encendida':'Unity · Windows'
+ update()}
+ }
+ el('button').click()
+}
+mode.onchange=setup;setup()
+</script></html>

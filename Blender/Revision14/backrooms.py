@@ -1,0 +1,1644 @@
+# Cartógrafo · Revisión 14 · Backrooms con detalle real (Blender 4.4)
+# Uso: blender -b -P Blender/Revision14/backrooms.py -- [unity] [vista1 vista2 ...]
+# Genera el nivel (72 × 56 m), texturas, materiales, luces y modelos, guarda
+# Backrooms.blend y layout.json. Con «unity» exporta el nivel a Assets/Backrooms14.
+# Solo renderiza las vistas que se pidan.
+import bpy, bmesh, math, random, json, sys
+import numpy as np
+from mathutils import Vector, Matrix, Euler
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TEX = HERE / 'Texturas'; TEX.mkdir(exist_ok=True)
+OUT = HERE / 'Vistas'; OUT.mkdir(exist_ok=True)
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+QUICK = 'rapido' in ARGS
+ARGS = [a for a in ARGS if a != 'rapido']
+rng = random.Random(1019)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+S = bpy.context.scene
+
+# ---------------------------------------------------------------- texturas
+def pnoise(n, scale, seed):
+    r = np.random.default_rng(seed)
+    f = np.fft.fft2(r.standard_normal((n, n)))
+    k = np.fft.fftfreq(n) * n
+    kk = np.sqrt(k[:, None] ** 2 + k[None, :] ** 2)
+    f *= np.exp(-(kk / scale) ** 2)
+    a = np.real(np.fft.ifft2(f)); a -= a.min(); a /= a.max()
+    return a
+
+def save(name, rgb, srgb=True):
+    n = rgb.shape[0]
+    img = bpy.data.images.new(name, n, n, alpha=False)
+    px = np.ones((n, n, 4), np.float32); px[..., :3] = np.clip(rgb, 0, 1)
+    img.pixels.foreach_set(px[::-1].ravel())
+    img.filepath_raw = str(TEX / (name + '.png')); img.file_format = 'PNG'; img.save()
+    img.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
+    return img
+
+def textures():
+    n = 1024; u, v = np.meshgrid(np.arange(n) / n, np.arange(n) / n)
+    T = {}
+    # Papel pintado: 0,5 m por tesela, chevrones tenues y fibra
+    tri = np.abs((u * 5) % 1 - .5) * 2
+    w = (v * 7 + tri * .52) % 1
+    line = np.exp(-((w - .5) / .035) ** 2)
+    fib = pnoise(n, 180, 1) * .5 + pnoise(n, 40, 2) * .5
+    base = np.array([.731, .679, .481])
+    c = base * (0.9 + .1 * fib[..., None]) - line[..., None] * np.array([.08, .075, .045])
+    fiber=pnoise(n,360,87)-.5
+    seam=np.exp(-(np.minimum(u,1-u)/.0018)**2)
+    c*=1+(.09*fiber-.07*seam+.064*(pnoise(n,8,89)-.5))[...,None]
+    T['Papel'] = save('Papel', c)
+    T['PapelBump'] = save('PapelBump', np.repeat((0.6 - line * .4 + fib * .2)[..., None], 3, 2), False)
+    # Moqueta: 1 m por tesela, bucles finos
+    g = pnoise(n, 400, 3) * .6 + pnoise(n, 90, 4) * .4
+    loops = (np.sin(u * np.pi * 2 * 160) * np.sin(v * np.pi * 2 * 160)) * .5 + .5
+    m = g * .75 + loops * .25
+    c = np.array([.45, .43, .29]) * (0.7 + .5 * m[..., None])
+    T['Moqueta'] = save('Moqueta', c)
+    T['MoquetaBump'] = save('MoquetaBump', np.repeat(m[..., None], 3, 2), False)
+    # Placa de techo 0,6 m: perforaciones y canto
+    e = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v))
+    groove = np.clip(1 - (e - .006) / .012, 0, 1)
+    rr = np.random.default_rng(5).random((n, n))
+    pits = (rr > .985).astype(float); pits = np.maximum(pits, np.roll(pits, 1, 0))
+    tex = pnoise(n, 120, 6)
+    h = 1 - groove * .7 - pits * .35 + tex * .1
+    c = np.array([.80, .77, .64]) * (0.88 + .12 * tex[..., None]) * (1 - groove[..., None] * .55) * (1 - pits[..., None] * .25)
+    T['Techo'] = save('Techo', c)
+    T['TechoBump'] = save('TechoBump', np.repeat(h[..., None], 3, 2), False)
+    # Azulejo blanco 0,6 m = 4 × 4 piezas
+    uu, vv = (u * 4) % 1, (v * 4) % 1
+    ee = np.minimum(np.minimum(uu, 1 - uu), np.minimum(vv, 1 - vv))
+    jo = np.clip(1 - (ee - .02) / .02, 0, 1)
+    tex = pnoise(n, 60, 7)
+    c = np.array([.86, .88, .87]) * (0.96 + .04 * tex[..., None]) * (1 - jo[..., None]) + jo[..., None] * np.array([.42, .42, .38])
+    T['Azulejo'] = save('Azulejo', c)
+    T['AzulejoBump'] = save('AzulejoBump', np.repeat((1 - jo)[..., None], 3, 2), False)
+    # Papel de rayas verticales (0,5 m)
+    st = (np.sin(u * np.pi * 2 * 10) > .55).astype(float) * .6 + (np.sin(u * np.pi * 2 * 40) > .8) * .3
+    fib = pnoise(n, 160, 8)
+    c = np.array([.708, .658, .50]) * (0.92 + .08 * fib[..., None]) - st[..., None] * np.array([.07, .07, .05])
+    T['Rayas'] = save('Rayas', c)
+    T['RayasBump'] = save('RayasBump', np.repeat((.6 - st * .2 + fib * .2)[..., None], 3, 2), False)
+    # Papel de lunares (0,5 m): dos rejillas desfasadas
+    d1 = np.hypot((u * 6) % 1 - .5, (v * 6) % 1 - .5)
+    d2 = np.hypot((u * 6 + .5) % 1 - .5, (v * 6 + .5) % 1 - .5)
+    dots = np.clip(1 - (np.minimum(d1, d2) - .09) / .02, 0, 1)
+    c = np.array([.70, .70, .44]) * (0.92 + .08 * fib[..., None]) * (1 - dots[..., None] * .18)
+    T['Lunares'] = save('Lunares', c)
+    T['LunaresBump'] = save('LunaresBump', np.repeat((.6 - dots * .2 + fib * .2)[..., None], 3, 2), False)
+    # Parquet (1 m): tablas de 0,1 × 0,5 m con juntas
+    row = np.floor(v * 10); off = (row % 2) * .5
+    plank = np.floor((u * 2 + off) % 2)
+    gr = pnoise(n, 300, 9); vein = np.sin((u * 40 + gr * 6) * np.pi) * .5 + .5
+    jv = np.minimum(np.abs((v * 10) % 1 - 0), np.abs((v * 10) % 1 - 1)) < .04
+    ju = np.minimum(np.abs((u * 2 + off) % 1), np.abs((u * 2 + off) % 1 - 1)) < .006
+    tone = .85 + .3 * ((np.sin(row * 12.9898 + plank * 78.233) * 43758.5453) % 1)[..., None]
+    c = np.array([.42, .25, .12]) * tone * (0.85 + .15 * vein[..., None])
+    c *= 1 - (jv | ju)[..., None] * .6
+    T['Parquet'] = save('Parquet', c)
+    T['ParquetBump'] = save('ParquetBump', np.repeat((1 - (jv | ju) * .8 + vein * .05)[..., None], 3, 2), False)
+    # Tela de sofá con rayas (0,25 m)
+    sr = np.sin(v * np.pi * 2 * 8) * .5 + .5; weave = (np.sin(u * np.pi * 2 * 200) * np.sin(v * np.pi * 2 * 200)) * .5 + .5
+    c = np.array([.36, .45, .50])[None, None] * (0.75 + .25 * sr[..., None]) * (.9 + .1 * weave[..., None])
+    T['Tapiz'] = save('Tapiz', c)
+    T['TapizBump'] = save('TapizBump', np.repeat(weave[..., None], 3, 2), False)
+    return T
+
+TX = textures()
+
+# --------------------------------------------------------------- materiales
+def node(nt, kind, loc=(0, 0), **kw):
+    n = nt.nodes.new(kind); n.location = loc
+    for k, v in kw.items():
+        n.inputs[k].default_value = v
+    return n
+
+def principled(nt):
+    return next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+
+def mat_tex(name, img, bump, tile, rough, damp=0.0, low_dirt=0.0, bump_s=.25, variation=.12):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree
+    p = principled(nt); L = nt.links
+    uv = node(nt, 'ShaderNodeTexCoord', (-1200, 0))
+    mp = node(nt, 'ShaderNodeMapping', (-1000, 0)); mp.inputs['Scale'].default_value = (1 / tile, 1 / tile, 1)
+    L.new(uv.outputs['UV'], mp.inputs['Vector'])
+    it = nt.nodes.new('ShaderNodeTexImage'); it.image = img; it.location = (-750, 100); L.new(mp.outputs[0], it.inputs[0])
+    col = it.outputs['Color']
+    # variación a gran escala (manchas, envejecimiento)
+    nz = node(nt, 'ShaderNodeTexNoise', (-750, -250), Scale=.35, Detail=6.0, Roughness=.6)
+    L.new(uv.outputs['Object'], nz.inputs['Vector'])
+    ramp = nt.nodes.new('ShaderNodeValToRGB'); ramp.location = (-500, -250)
+    ramp.color_ramp.elements[0].position = .35; ramp.color_ramp.elements[1].position = .75
+    L.new(nz.outputs['Fac'], ramp.inputs['Fac'])
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.location = (-250, 100)
+    mix.inputs['Factor'].default_value = variation
+    L.new(ramp.outputs['Color'], mix.inputs['B']); L.new(col, mix.inputs['A']); col = mix.outputs['Result']
+    rough_out = None
+    if damp:
+        # manchas de humedad: más oscuras y menos rugosas
+        nz2 = node(nt, 'ShaderNodeTexNoise', (-750, -500), Scale=.18, Detail=8.0, Roughness=.65)
+        L.new(uv.outputs['Object'], nz2.inputs['Vector'])
+        r2 = nt.nodes.new('ShaderNodeValToRGB'); r2.location = (-500, -500)
+        r2.color_ramp.elements[0].position = .58; r2.color_ramp.elements[1].position = .66
+        L.new(nz2.outputs['Fac'], r2.inputs['Fac'])
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.location = (-50, 100)
+        mx.inputs['B'].default_value = (.20, .15, .07, 1)
+        mt = node(nt, 'ShaderNodeMath', (-250, -500)); mt.operation = 'MULTIPLY'; mt.inputs[1].default_value = damp
+        L.new(r2.outputs['Color'], mt.inputs[0]); L.new(mt.outputs[0], mx.inputs['Factor'])
+        L.new(col, mx.inputs['A']); col = mx.outputs['Result']
+        mr = node(nt, 'ShaderNodeMath', (-50, -400)); mr.operation = 'MULTIPLY_ADD'
+        mr.inputs[1].default_value = -.12; mr.inputs[2].default_value = rough
+        L.new(mt.outputs[0], mr.inputs[0]); rough_out = mr.outputs[0]
+    if low_dirt:
+        # suciedad cerca del zócalo y algo bajo el techo
+        sx = nt.nodes.new('ShaderNodeSeparateXYZ'); sx.location = (-750, -750)
+        L.new(uv.outputs['Object'], sx.inputs[0])
+        mr2 = nt.nodes.new('ShaderNodeMapRange'); mr2.location = (-500, -750)
+        mr2.inputs['From Min'].default_value = .0; mr2.inputs['From Max'].default_value = .55
+        mr2.inputs['To Min'].default_value = low_dirt; mr2.inputs['To Max'].default_value = 0
+        L.new(sx.outputs['Z'], mr2.inputs['Value'])
+        nz3 = node(nt, 'ShaderNodeTexNoise', (-500, -950), Scale=3.0, Detail=4.0)
+        L.new(uv.outputs['Object'], nz3.inputs['Vector'])
+        m3 = node(nt, 'ShaderNodeMath', (-300, -800)); m3.operation = 'MULTIPLY'
+        L.new(mr2.outputs[0], m3.inputs[0]); L.new(nz3.outputs['Fac'], m3.inputs[1])
+        mx3 = nt.nodes.new('ShaderNodeMix'); mx3.data_type = 'RGBA'; mx3.location = (100, 100)
+        mx3.inputs['B'].default_value = (.30, .22, .10, 1)
+        L.new(m3.outputs[0], mx3.inputs['Factor']); L.new(col, mx3.inputs['A']); col = mx3.outputs['Result']
+    obj = uv.outputs['Object']
+    if name in ('Papel', 'Rayas', 'Lunares'):
+        # cada tira de papel (0,53 m) tiene un tono ligeramente distinto
+        sx = nt.nodes.new('ShaderNodeSeparateXYZ'); L.new(obj, sx.inputs[0])
+        ad = node(nt, 'ShaderNodeMath', (-600, 400)); ad.operation = 'ADD'
+        L.new(sx.outputs['X'], ad.inputs[0]); L.new(sx.outputs['Y'], ad.inputs[1])
+        dv = node(nt, 'ShaderNodeMath', (-450, 400)); dv.operation = 'DIVIDE'; dv.inputs[1].default_value = .53
+        L.new(ad.outputs[0], dv.inputs[0])
+        fl = node(nt, 'ShaderNodeMath', (-300, 400)); fl.operation = 'FLOOR'; L.new(dv.outputs[0], fl.inputs[0])
+        wn = nt.nodes.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '1D'; L.new(fl.outputs[0], wn.inputs['W'])
+        mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = .93; mr.inputs['To Max'].default_value = 1.05
+        L.new(wn.outputs['Value'], mr.inputs['Value'])
+        mt = nt.nodes.new('ShaderNodeMix'); mt.data_type = 'RGBA'; mt.blend_type = 'MULTIPLY'; mt.inputs['Factor'].default_value = 1
+        L.new(col, mt.inputs['A']); L.new(mr.outputs[0], mt.inputs['B']); col = mt.outputs['Result']
+        # churretones de humedad que bajan del techo
+        mpz = nt.nodes.new('ShaderNodeMapping'); mpz.inputs['Scale'].default_value = (9, 9, .5); L.new(obj, mpz.inputs['Vector'])
+        nzs = node(nt, 'ShaderNodeTexNoise', (-500, 600), Scale=1.4, Detail=6.0, Roughness=.55); L.new(mpz.outputs[0], nzs.inputs['Vector'])
+        rs = nt.nodes.new('ShaderNodeValToRGB'); rs.color_ramp.elements[0].position = .62; rs.color_ramp.elements[1].position = .72
+        L.new(nzs.outputs['Fac'], rs.inputs['Fac'])
+        gz = nt.nodes.new('ShaderNodeMapRange'); gz.inputs['From Min'].default_value = 1.0; gz.inputs['From Max'].default_value = 2.7
+        gz.inputs['To Min'].default_value = 0; gz.inputs['To Max'].default_value = .5
+        L.new(sx.outputs['Z'], gz.inputs['Value'])
+        ms = node(nt, 'ShaderNodeMath'); ms.operation = 'MULTIPLY'; L.new(rs.outputs['Color'], ms.inputs[0]); L.new(gz.outputs[0], ms.inputs[1])
+        mxs = nt.nodes.new('ShaderNodeMix'); mxs.data_type = 'RGBA'; mxs.inputs['B'].default_value = (.36, .30, .14, 1)
+        L.new(ms.outputs[0], mxs.inputs['Factor']); L.new(col, mxs.inputs['A']); col = mxs.outputs['Result']
+    # suciedad en rincones: oclusión ambiental
+    ao = nt.nodes.new('ShaderNodeAmbientOcclusion'); ao.samples = 8; ao.inputs['Distance'].default_value = .45
+    mra = nt.nodes.new('ShaderNodeMapRange'); mra.inputs['To Min'].default_value = .55; mra.inputs['To Max'].default_value = 1.0
+    L.new(ao.outputs['AO'], mra.inputs['Value'])
+    mao = nt.nodes.new('ShaderNodeMix'); mao.data_type = 'RGBA'; mao.blend_type = 'MULTIPLY'; mao.inputs['Factor'].default_value = 1
+    L.new(col, mao.inputs['A']); L.new(mra.outputs[0], mao.inputs['B']); col = mao.outputs['Result']
+    if name in ('Moqueta', 'Sofa'):
+        p.inputs['Sheen Weight'].default_value = .15; p.inputs['Sheen Tint'].default_value = (.9, .85, .6, 1); p.inputs['Sheen Roughness'].default_value = .6
+    L.new(col, p.inputs['Base Color'])
+    if rough_out: L.new(rough_out, p.inputs['Roughness'])
+    else: p.inputs['Roughness'].default_value = rough
+    bt = nt.nodes.new('ShaderNodeTexImage'); bt.image = bump; bt.location = (-750, -100); L.new(mp.outputs[0], bt.inputs[0])
+    bn = node(nt, 'ShaderNodeBump', (-250, -100), Strength=bump_s, Distance=.002)
+    L.new(bt.outputs['Color'], bn.inputs['Height']); L.new(bn.outputs['Normal'], p.inputs['Normal'])
+    if name in ('Moqueta', 'Papel', 'Techo'): p.inputs['Specular IOR Level'].default_value = .15
+    m['tile'] = tile
+    return m
+
+def mat_plain(name, color, rough=.5, metal=0., emit=None, estr=0., trans=0., alpha=1.):
+    m = bpy.data.materials.new(name); m.use_nodes = True; p = principled(m.node_tree)
+    p.inputs['Base Color'].default_value = (*color, 1)
+    p.inputs['Roughness'].default_value = rough; p.inputs['Metallic'].default_value = metal
+    if emit:
+        p.inputs['Emission Color'].default_value = (*emit, 1); p.inputs['Emission Strength'].default_value = estr
+    if trans: p.inputs['Transmission Weight'].default_value = trans; p.inputs['IOR'].default_value = 1.45
+    if alpha < 1: p.inputs['Alpha'].default_value = alpha
+    m['tile'] = 1.0
+    return m
+
+M = {
+    'Papel': mat_tex('Papel', TX['Papel'], TX['PapelBump'], .5, .82, low_dirt=.55, variation=.2),
+    'Moqueta': mat_tex('Moqueta', TX['Moqueta'], TX['MoquetaBump'], 1.0, .96, damp=.85, bump_s=1.0, variation=.3),
+    'Techo': mat_tex('Techo', TX['Techo'], TX['TechoBump'], .5, .9, bump_s=.35, variation=.2),
+    'Azulejo': mat_tex('Azulejo', TX['Azulejo'], TX['AzulejoBump'], .6, .18, low_dirt=.25, bump_s=.4, variation=.08),
+    'Suelo': mat_tex('Suelo', TX['Azulejo'], TX['AzulejoBump'], .9, .3, damp=.35, bump_s=.4, variation=.1),
+    'Zocalo': mat_plain('Zocalo', (.16, .10, .05), .55),
+    'Marco': mat_plain('Marco', (.78, .76, .70), .45, .3),
+    'Difusor': mat_plain('Difusor', (.9, .9, .85), .3, emit=(1, .97, .76), estr=5),
+    'DifusorFrio': mat_plain('DifusorFrio', (.9, .9, .9), .3, emit=(.88, .96, 1), estr=5),
+    'Apagado': mat_plain('Apagado', (.55, .54, .48), .35),
+    'Vidrio': mat_plain('Vidrio', (.85, .9, .88), .04, trans=1.0),
+    'Roble': mat_plain('Roble', (.36, .22, .11), .5),
+    'Metal': mat_plain('Metal', (.42, .43, .42), .4, 1.0),
+    'Gris': mat_plain('Gris', (.30, .31, .32), .6, .6),
+    'Negro': mat_plain('Negro', (.03, .03, .03), .5),
+    'Plastico': mat_plain('Plastico', (.62, .58, .48), .45),
+    'Silla': mat_plain('Silla', (.12, .20, .30), .4),
+    'Tela': mat_plain('Tela', (.08, .08, .09), .9),
+    'Carton': mat_plain('Carton', (.48, .34, .19), .85),
+    'Agua': mat_plain('Agua', (.55, .75, .92), .05, trans=.9),
+    'Pantalla': mat_plain('Pantalla', (.02, .02, .02), .2, emit=(.65, .75, 1.0), estr=6),
+    'Maquina': mat_plain('Maquina', (.55, .07, .06), .35, .3),
+    'Panel': mat_plain('Panel', (.9, .9, .9), .2, emit=(1, .95, .85), estr=5),
+    'Salida': mat_plain('Salida', (.05, .6, .2), .3, emit=(.15, 1, .35), estr=8),
+    'Led': mat_plain('Led', (.1, .9, .2), .3, emit=(.2, 1, .3), estr=20),
+    'Cian': mat_plain('Cian', (.2, .8, .9), .3, emit=(.25, .85, 1), estr=1.6),
+    'Reloj': mat_plain('Reloj', (.93, .92, .88), .4),
+    'Mancha': mat_plain('Mancha', (.45, .36, .2), .9),
+    'Rayas': mat_tex('Rayas', TX['Rayas'], TX['RayasBump'], .5, .8, low_dirt=.5, variation=.2),
+    'Lunares': mat_tex('Lunares', TX['Lunares'], TX['LunaresBump'], .5, .8, low_dirt=.5, variation=.2),
+    'Parquet': mat_tex('Parquet', TX['Parquet'], TX['ParquetBump'], 1.0, .45, bump_s=.5, variation=.15),
+    'Sofa': mat_tex('Sofa', TX['Tapiz'], TX['TapizBump'], .25, .95, bump_s=.6, variation=.1),
+    'SofaMarron': mat_plain('SofaMarron', (.22, .12, .07), .85),
+    'Madera': mat_plain('Madera', (.33, .22, .12), .65),
+    'Tulipa': mat_plain('Tulipa', (.9, .8, .6), .6, emit=(1, .72, .42), estr=4),
+    'Hoja': mat_plain('Hoja', (.85, .84, .78), .7),
+    'Maniqui': mat_plain('Maniqui', (.55, .53, .50), .35),
+    'Colchon': mat_plain('Colchon', (.70, .68, .60), .9),
+    'Alfombra': mat_plain('Alfombra', (.30, .10, .08), .95),
+    'Farola': mat_plain('Farola', (1, .85, .6), .3, emit=(1, .72, .4), estr=12),
+}
+for kd in ('Difusor', 'DifusorFrio'):
+    nt_ = M[kd].node_tree; p_ = principled(nt_)
+    tc_ = node(nt_, 'ShaderNodeTexCoord'); ck = node(nt_, 'ShaderNodeTexChecker', Scale=1.0)
+    mp_ = node(nt_, 'ShaderNodeMapping'); mp_.inputs['Scale'].default_value = (60, 60, 60)
+    nt_.links.new(tc_.outputs['Object'], mp_.inputs['Vector']); nt_.links.new(mp_.outputs[0], ck.inputs['Vector'])
+    ck.inputs['Color1'].default_value = (1, 1, 1, 1); ck.inputs['Color2'].default_value = (.72, .72, .72, 1)
+    mm_ = node(nt_, 'ShaderNodeMath'); mm_.operation = 'MULTIPLY'; mm_.inputs[1].default_value = 5.0
+    nt_.links.new(ck.outputs['Fac'], mm_.inputs[0])
+    mr_ = nt_.nodes.new('ShaderNodeMapRange'); mr_.inputs['To Min'].default_value = 3.6; mr_.inputs['To Max'].default_value = 5.0
+    nt_.links.new(ck.outputs['Fac'], mr_.inputs['Value']); nt_.links.new(mr_.outputs[0], p_.inputs['Emission Strength'])
+# texturas animadas de la pantalla: ruido
+pn = M['Pantalla'].node_tree; pp = principled(pn)
+nzs = node(pn, 'ShaderNodeTexNoise', (-500, 0), Scale=600.0, Detail=2.0)
+mm = pn.nodes.new('ShaderNodeMix'); mm.data_type = 'RGBA'; mm.location = (-250, 0)
+mm.inputs['A'].default_value = (.25, .3, .45, 1); mm.inputs['B'].default_value = (.95, 1, 1, 1)
+pn.links.new(nzs.outputs['Fac'], mm.inputs['Factor']); pn.links.new(mm.outputs['Result'], pp.inputs['Emission Color'])
+
+# ---------------------------------------------------------------- geometría
+GEO = {}   # material -> bmesh
+COLL = []  # cajas de colisión [cx, cy, cz, w, d, h] en Blender (Z arriba)
+
+CH = 12.0   # trozos de 12 m para que Unity pueda descartar lo que no se ve
+def bm_for(k, x=0.0, y=0.0):
+    key = (k, int(x // CH), int(y // CH))
+    if key not in GEO: GEO[key] = bmesh.new()
+    return GEO[key]
+
+def box(k, x0, y0, z0, x1, y1, z1, solid=False, rot=0.0, piv=None):
+    bm = bm_for(k, *(piv[:2] if piv else ((x0 + x1) / 2, (y0 + y1) / 2)))
+    if x0 > x1: x0, x1 = x1, x0
+    if y0 > y1: y0, y1 = y1, y0
+    if z0 > z1: z0, z1 = z1, z0
+    P = [Vector((x, y, z)) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+    if rot:
+        c = Vector(piv) if piv else Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
+        R = Matrix.Rotation(rot, 3, 'Z')
+        P = [R @ (p - c) + c for p in P]
+    vs = [bm.verts.new(p) for p in P]
+    for f in [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]:
+        bm.faces.new([vs[i] for i in f])
+    if solid: COLL.append([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0])
+
+def add_mesh(k, mesh_fn, M4):
+    """Añade la geometría de un bmesh auxiliar transformado."""
+    tmp = bmesh.new(); mesh_fn(tmp)
+    bmesh.ops.transform(tmp, matrix=M4, verts=tmp.verts)
+    me = bpy.data.meshes.new('t'); tmp.to_mesh(me); tmp.free()
+    bm_for(k, M4.translation.x, M4.translation.y).from_mesh(me); bpy.data.meshes.remove(me)
+
+def cyl(k, x, y, z0, z1, r, seg=12):
+    add_mesh(k, lambda b: bmesh.ops.create_cone(b, cap_ends=True, segments=seg, radius1=r, radius2=r, depth=z1 - z0),
+             Matrix.Translation((x, y, (z0 + z1) / 2)))
+
+# ------------------------------------------------- piezas torneadas y perfiles
+def _closed(fn):
+    def g(b):
+        fn(b); bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    return g
+
+def lathe(k, prof, M4, seg=16, smooth=True):
+    """Pieza de revolución: prof = [(radio, z), ...] de abajo arriba."""
+    def fn(b):
+        rings = [[b.verts.new((r * math.cos(2 * math.pi * s / seg), r * math.sin(2 * math.pi * s / seg), z)) for s in range(seg)] for r, z in prof]
+        for a_, b_ in zip(rings, rings[1:]):
+            for s in range(seg):
+                f = b.faces.new((a_[s], a_[(s + 1) % seg], b_[(s + 1) % seg], b_[s])); f.smooth = smooth
+        b.faces.new(list(reversed(rings[0]))); b.faces.new(rings[-1])
+    add_mesh(k, _closed(fn), M4)
+
+def sweep(k, prof, p0, p1, smooth=True):
+    """Extruye un perfil cerrado [(lado, alto), ...] a lo largo del segmento p0-p1."""
+    p0 = Vector(p0); p1 = Vector(p1); d = (p1 - p0).normalized()
+    side = d.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 1e-6 else Vector((1, 0, 0))
+    up = side.cross(d).normalized()
+    def fn(b):
+        loops = [[b.verts.new(tuple(c + side * s_ + up * u_)) for s_, u_ in prof] for c in (p0 - (p0 + p1) / 2, p1 - (p0 + p1) / 2)]
+        n = len(prof)
+        for i in range(n):
+            f = b.faces.new((loops[0][i], loops[0][(i + 1) % n], loops[1][(i + 1) % n], loops[1][i])); f.smooth = smooth
+        b.faces.new(loops[0]); b.faces.new(list(reversed(loops[1])))
+    add_mesh(k, _closed(fn), Matrix.Translation((p0 + p1) / 2))
+
+def prism_x(k, pts, x0, x1):
+    """Polígono [(y, z), ...] extruido entre x0 y x1."""
+    cy_ = sum(p[0] for p in pts) / len(pts); cx_ = (x0 + x1) / 2
+    def fn(b):
+        A = [b.verts.new((x0 - cx_, y_ - cy_, z_)) for y_, z_ in pts]; B = [b.verts.new((x1 - cx_, y_ - cy_, z_)) for y_, z_ in pts]
+        n = len(pts)
+        for i in range(n): b.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]))
+        b.faces.new(A); b.faces.new(list(reversed(B)))
+    add_mesh(k, _closed(fn), Matrix.Translation((cx_, cy_, 0)))
+
+def rounded_rect(w, h, r, n=4):
+    """Perfil de rectángulo con esquinas redondeadas (lado, alto), centrado."""
+    out = []
+    for cx_, cy_, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for q in range(n + 1):
+            t = math.radians(a0 + 90 * q / n); out.append((cx_ + r * math.cos(t), cy_ + r * math.sin(t)))
+    return out
+
+# pasamanos de madera torneado: perfil "seta" (lado, alto)
+HANDRAIL = [(.035, -.03), (.035, -.012), (.042, -.004), (.040, .012), (.030, .026), (.014, .034), (-.014, .034), (-.030, .026),
+            (-.040, .012), (-.042, -.004), (-.035, -.012), (-.035, -.03)]
+def baluster(k, x, y, z0, h):
+    """Balaustre torneado de madera, con dados cuadrados arriba y abajo."""
+    s = h / .86
+    box(k, x - .022, y - .022, z0, x + .022, y + .022, z0 + .12 * s)
+    box(k, x - .022, y - .022, z0 + h - .07 * s, x + .022, y + .022, z0 + h)
+    prof = [(.016, .12), (.019, .14), (.013, .17), (.011, .26), (.016, .36), (.021, .44), (.017, .52), (.012, .62), (.011, .70), (.015, .74), (.018, .77), (.016, .79)]
+    lathe(k, [(r_, z_ * s) for r_, z_ in prof], Matrix.Translation((x, y, z0)), seg=12)
+
+def newel(k, x, y, z0, h=1.12):
+    box(k, x - .055, y - .055, z0, x + .055, y + .055, z0 + h - .08)
+    box(k, x - .065, y - .065, z0, x + .065, y + .065, z0 + .08)
+    box(k, x - .068, y - .068, z0 + h - .1, x + .068, y + .068, z0 + h - .07)
+    lathe(k, [(.05, 0), (.052, .015), (.035, .03), (.045, .07), (.03, .1), (.012, .115)], Matrix.Translation((x, y, z0 + h - .07)), seg=16)
+
+# ------------------------------------------- materiales escaneados (Poly Haven)
+PHD = HERE.parent / 'Recursos' / 'PolyHaven'
+def mat_pbr(name, tex, tile, rough_mul=1.0, sheen=0.0, nstr=1.0, ao=True):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; p = principled(nt); L = nt.links
+    uv = node(nt, 'ShaderNodeTexCoord', (-1200, 0)); mp = node(nt, 'ShaderNodeMapping', (-1000, 0))
+    mp.inputs['Scale'].default_value = (1 / tile, 1 / tile, 1); L.new(uv.outputs['UV'], mp.inputs['Vector'])
+    def img(suf, color):
+        f = PHD / 'Texturas' / f'{tex}_{suf}.jpg'
+        if not f.exists(): return None
+        it = nt.nodes.new('ShaderNodeTexImage'); it.image = bpy.data.images.load(str(f), check_existing=True)
+        if not color: it.image.colorspace_settings.name = 'Non-Color'
+        L.new(mp.outputs[0], it.inputs[0]); return it
+    d = img('diff', True); col = d.outputs['Color']
+    a = img('ao', False) if ao else None
+    if a:
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = .8
+        L.new(col, mx.inputs['A']); L.new(a.outputs['Color'], mx.inputs['B']); col = mx.outputs['Result']
+    L.new(col, p.inputs['Base Color'])
+    r = img('rough', False); mr = node(nt, 'ShaderNodeMath'); mr.operation = 'MULTIPLY'; mr.inputs[1].default_value = rough_mul
+    L.new(r.outputs['Color'], mr.inputs[0]); L.new(mr.outputs[0], p.inputs['Roughness'])
+    n = img('nor', False); nm = node(nt, 'ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = nstr
+    L.new(n.outputs['Color'], nm.inputs['Color']); L.new(nm.outputs['Normal'], p.inputs['Normal'])
+    if sheen:
+        p.inputs['Sheen Weight'].default_value = sheen; p.inputs['Sheen Roughness'].default_value = .5
+    m['tile'] = tile; m['pbr'] = tex; m['rough_mul'] = rough_mul
+    return m
+M.update({
+    'Pana': mat_pbr('Pana', 'ribbed_corduroy', .45, sheen=.3),
+    'Terciopelo': mat_pbr('Terciopelo', 'velour_oliva', .5, sheen=.5),
+    'TerciopeloOcre': mat_pbr('TerciopeloOcre', 'velour_ocre', .5, sheen=.5),
+    'Lana': mat_pbr('Lana', 'poly_wool_herringbone', .6, sheen=.2),
+    'Barniz': mat_pbr('Barniz', 'oak_veneer_01', 1.2, rough_mul=.55),
+    'Pintura': mat_plain('Pintura', (.80, .76, .62), .55),
+    'Blanco': mat_plain('Blanco', (.80, .79, .74), .32),
+    'GrifoRojo': mat_plain('GrifoRojo', (.6, .04, .03), .3),
+    'GrifoAzul': mat_plain('GrifoAzul', (.03, .12, .55), .3),
+    'PET': mat_plain('PET', (.696, .869, .995), .058, trans=1.0),
+    'AguaReal': mat_plain('AguaReal', (.76, .917, .99), .03, trans=1.0),
+})
+principled(M['PET'].node_tree).inputs['IOR'].default_value = 1.5
+principled(M['AguaReal'].node_tree).inputs['IOR'].default_value = 1.33
+
+# ----------------------------------------------- modelos escaneados (Poly Haven)
+PH_T = {}
+def ph_template(name):
+    """Carga una vez los objetos de un modelo de Poly Haven (sin enlazarlos a la escena)."""
+    if name in PH_T: return PH_T[name]
+    f = PHD / name / f'{name}.blend'; imgs0 = set(bpy.data.images)
+    if f.exists():
+        with bpy.data.libraries.load(str(f), link=False) as (src, dst): dst.objects = src.objects
+        obs = [o for o in dst.objects if o and o.type == 'MESH']
+    else:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=str(PHD / name / f'{name}.gltf'))
+        obs = [o for o in bpy.data.objects if o not in before and o.type == 'MESH']
+        for o in list(bpy.data.objects):
+            if o not in before:
+                for c in list(o.users_collection): c.objects.unlink(o)
+    for im in set(bpy.data.images) - imgs0:   # rutas de textura absolutas
+        fn = Path(im.filepath.replace('\\', '/')).name
+        cand = PHD / name / 'textures' / fn
+        if cand.exists(): im.filepath = str(cand); im.reload()
+    pts = [o.matrix_world @ Vector(c) for o in obs for c in o.bound_box]
+    lo = Vector([min(p[i] for p in pts) for i in range(3)]); hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    PH_T[name] = (obs, lo, hi); return PH_T[name]
+
+PH_OBJS = []
+def ph(name, x, y, a, z=0.0, s=1.0, coll=True, hmax=None, tilt=False):
+    """Coloca un modelo: su frente (−Y en Poly Haven) mira hacia +Y local, como los muebles propios."""
+    obs, lo, hi = ph_template(name)
+    T = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a + math.pi, 4, 'Z') @ Matrix.Scale(s, 4)
+    if tilt: T = T @ Matrix.Translation((0, 0, hi.y)) @ Matrix.Rotation(-math.pi / 2, 4, 'X')
+    for o in obs:
+        n = bpy.data.objects.new(f'{name}', o.data); n.matrix_world = T @ o.matrix_world
+        S.collection.objects.link(n); PH_OBJS.append(n)
+    if coll:
+        cs = [T @ Vector((px, py, pz)) for px in (lo.x, hi.x) for py in (lo.y, hi.y) for pz in (lo.z, hi.z)]
+        mn = [min(c[i] for c in cs) for i in range(3)]; mx = [max(c[i] for c in cs) for i in range(3)]
+        top = min(mx[2], z + hmax) if hmax else mx[2]
+        COLL.append([(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (max(mn[2], 0) + top) / 2, mx[0] - mn[0], mx[1] - mn[1], top - max(mn[2], 0)])
+    return T, lo, hi
+
+# ------------------------------------------------ tapicería modelada (blanda)
+def uv_box(bm):
+    uvl = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        nrm = f.normal; ax = max(range(3), key=lambda i: abs(nrm[i]))
+        for lp in f.loops:
+            co = lp.vert.co
+            lp[uvl].uv = (co.x, co.y) if ax == 2 else ((co.y, co.z) if ax == 0 else (co.x, co.z))
+
+def pillow(b, c, hs, bul, rx=0.0, cuts=4):
+    t = bmesh.new()
+    bmesh.ops.create_cube(t, size=2.0)
+    bmesh.ops.subdivide_edges(t, edges=list(t.edges), cuts=cuts, use_grid_fill=True)
+    R = Matrix.Rotation(rx, 3, 'X')
+    for v in t.verts:
+        n = v.co.copy(); p = Vector((0, 0, 0))
+        for i in range(3):
+            j, k = [q for q in range(3) if q != i]
+            p[i] = n[i] * hs[i] + bul[i] * math.copysign(abs(n[i]) ** 6, n[i]) * max(0, 1 - n[j] ** 2) * max(0, 1 - n[k] ** 2)
+        v.co = R @ p + Vector(c)
+    me = bpy.data.meshes.new('p'); t.to_mesh(me); t.free(); b.from_mesh(me); bpy.data.meshes.remove(me)
+
+def coffee_table(x0, y0, x1, y1, h=.42):
+    """Mesa baja de roble: tablero con canto redondeado, faldón, patas torneadas y balda."""
+    cx_, cy_ = (x0 + x1) / 2, (y0 + y1) / 2
+    sweep('Barniz', rounded_rect(y1 - y0, .035, .012, 3), (x0, cy_, h - .0175), (x1, cy_, h - .0175), smooth=False)
+    box('Barniz', x0 + .06, y0 + .06, h - .11, x1 - .06, y0 + .08, h - .035); box('Barniz', x0 + .06, y1 - .08, h - .11, x1 - .06, y1 - .06, h - .035)
+    box('Barniz', x0 + .06, y0 + .06, h - .11, x0 + .08, y1 - .06, h - .035); box('Barniz', x1 - .08, y0 + .06, h - .11, x1 - .06, y1 - .06, h - .035)
+    for lx in (x0 + .08, x1 - .08):
+        for ly in (y0 + .08, y1 - .08):
+            lathe('Barniz', [(.018, 0), (.022, .03), (.026, .25), (.03, h - .1), (.03, h - .035)], Matrix.Translation((lx, ly, 0)), seg=12)
+    box('Barniz', x0 + .1, y0 + .1, .1, x1 - .1, y1 - .1, .12)
+    COLL.append([cx_, cy_, h / 2, x1 - x0, y1 - y0, h])
+
+ARRUGAS = None
+def soft_object(name, mat, build, x, y, a, z, bevel=.03):
+    global ARRUGAS
+    b = bmesh.new(); build(b); bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    for f in b.faces: f.smooth = True
+    b.normal_update(); uv_box(b)
+    me = bpy.data.meshes.new(name); b.to_mesh(me); b.free(); me.materials.append(M[mat])
+    o = bpy.data.objects.new(name, me); S.collection.objects.link(o)
+    o.location = (x, y, z); o.rotation_euler = (0, 0, a)
+    bv = o.modifiers.new('Bisel', 'BEVEL'); bv.width = bevel; bv.segments = 2; bv.limit_method = 'ANGLE'; bv.angle_limit = math.radians(35)
+    sd = o.modifiers.new('Suave', 'SUBSURF'); sd.levels = sd.render_levels = 2
+    if ARRUGAS is None:
+        ARRUGAS = bpy.data.textures.new('Arrugas', 'CLOUDS'); ARRUGAS.noise_scale = .07; ARRUGAS.noise_depth = 3
+    dp = o.modifiers.new('Arrugas', 'DISPLACE'); dp.texture = ARRUGAS; dp.strength = .009; dp.texture_coords = 'LOCAL'
+    PH_OBJS.append(o); return o
+
+def sofa(x, y, a, z=0.0, k='Pana', seats=3, legs='Roble'):
+    """Sofá de sala de espera: cojines mullidos, costuras redondeadas y patas torneadas. Frente hacia +Y local."""
+    L_ = .7 * seats + .36; h = L_ / 2
+    def build(b):
+        pillow(b, (0, 0, .27), (h, .45, .14), (0, .01, .01))
+        pillow(b, (0, -.37, .62), (h - .17, .08, .27), (0, .012, .02))
+        for sx in (-h + .09, h - .09): pillow(b, (sx, 0, .43), (.09, .45, .23), (.014, .005, .018))
+        for q in range(seats):
+            cx_ = -h + .18 + .35 + q * .7
+            pillow(b, (cx_, .04 + rng.uniform(-.015, .01), .48), (.345, .39, .075), (.008, .02, .035 - rng.uniform(0, .025)), cuts=5)
+            pillow(b, (cx_, -.2, .76), (.345, .085, .2), (.01, .035, .012), rx=.2 + rng.uniform(-.06, .05), cuts=5)
+    soft_object('Sofa', k, build, x, y, a, z)
+    for q in range(seats):
+        center=frame(x,y,z,a)@frame(-h+.53+.70*q,-.203,.758)@Matrix.Rotation(.2,4,'X')
+        pts=[(xk,.083,zk) for xk,zk in rounded_rect(.634,.367,.053,7)]
+        wire('Vivo',center,pts+[pts[0]],.0048,8)
+        for ii in (-.144,.144):face('Vivo',center,(ii,.102,.016),.013,.009,20)
+    for sx in (-h + .07, h - .07):
+        for sy in (-.38, .38):
+            px_, py_ = R2(x, y, a, sx, sy)
+            lathe(legs, [(.022, 0), (.026, .02), (.03, .1), (.034, .13)], Matrix.Translation((px_, py_, z)), seg=12)
+    COLL.append([x, y, z + .45, (L_ if abs(math.sin(a)) < .7 else .9) + .1, (.9 if abs(math.sin(a)) < .7 else L_) + .1, .9])
+
+def mattress(x, y, a, z, w=.86, l=1.92, t=.18):
+    soft_object('Colchon', 'Lana', lambda b: pillow(b, (0, 0, t / 2), (w / 2, l / 2, t / 2), (.01, .01, .02), cuts=6), x, y, a, z, bevel=.04)
+
+def finish():
+    objs = {}
+    for (k, ci, cj), bm in GEO.items():
+        me = bpy.data.meshes.new(k); bm.normal_update()
+        uvl = bm.loops.layers.uv.new('UV')
+        t = M[k].get('tile', 1.0) if k in M else 1.0
+        for f in bm.faces:
+            nrm = f.normal; ax = max(range(3), key=lambda i: abs(nrm[i]))
+            for lp in f.loops:
+                co = lp.vert.co
+                if ax == 2: uv = (co.x, co.y)
+                elif ax == 0: uv = (co.y * (1 if nrm.x > 0 else -1), co.z)
+                else: uv = (co.x * (-1 if nrm.y > 0 else 1), co.z)
+                lp[uvl].uv = uv
+        bm.to_mesh(me); bm.free()
+        me.materials.append(M[k])
+        o = bpy.data.objects.new(f'{k}_{ci}_{cj}', me); S.collection.objects.link(o); objs.setdefault(k, []).append(o)
+        if k not in FLAT:
+            bv = o.modifiers.new('Bisel', 'BEVEL'); bv.width = .002 if k in ('Papel', 'Rayas', 'Lunares', 'Azulejo') else .006
+            bv.segments = 3; bv.limit_method = 'ANGLE'; bv.angle_limit = math.radians(40); bv.harden_normals=True
+            if k in ('Sofa', 'SofaMarron', 'Colchon', 'Maniqui'): bv.width = .045; bv.segments = 4
+    return objs
+FLAT = {'Hoja', 'Difusor', 'DifusorFrio', 'Apagado', 'Panel', 'Cian', 'Salida', 'Pantalla', 'Led', 'Vidrio', 'Mancha', 'Negro',
+        'Alfombra', 'Moqueta', 'Suelo', 'Parquet', 'Techo', 'Tulipa', 'Farola', 'Reloj', 'Agua'}
+
+# ------------------------------------------------------------------- planta
+C = 2.0; W, H = 36, 28                     # celdas de 2 m: 72 × 56 m
+ZONES = {   # nombre: (x0, y0, x1, y1) celdas inclusivas, altura, suelo, pared
+    'inicio':   ((16, 1, 19, 3), 2.7, 'Moqueta', 'Papel'),
+    'nave':     ((14, 10, 25, 19), 4.8, 'Moqueta', 'Papel'),
+    'pasillo':  ((2, 23, 29, 23), 2.4, 'Moqueta', 'Papel'),
+    'sillas':   ((28, 2, 32, 5), 2.7, 'Moqueta', 'Papel'),
+    'archivo':  ((4, 12, 8, 15), 2.7, 'Moqueta', 'Papel'),
+    'azulejo':  ((31, 21, 35, 23), 2.6, 'Suelo', 'Azulejo'),
+    'rejilla':  ((33, 24, 35, 27), 2.5, 'Suelo', 'Azulejo'),
+    'sofas':    ((20, 4, 24, 7), 2.7, 'Moqueta', 'Papel'),
+    'almacen':  ((0, 17, 6, 21), 3.6, 'Moqueta', 'Papel'),
+    'casa':     ((26, 12, 29, 15), 2.7, 'Parquet', 'Rayas'),
+    'dormitorio': ((9, 2, 12, 5), 2.6, 'Moqueta', 'Lunares'),
+    'oscuro':   ((0, 0, 6, 6), 2.7, 'Moqueta', 'Papel'),   # se subdivide; solo luces
+}
+cell_room = [[-1] * H for _ in range(W)]
+rooms = []   # dict(cells, h, floor, wall, kind)
+
+def new_room(cells, h, fl, wl, kind):
+    rid = len(rooms); rooms.append(dict(cells=cells, h=h, floor=fl, wall=wl, kind=kind))
+    for i, j in cells: cell_room[i][j] = rid
+    return rid
+
+for name, ((x0, y0, x1, y1), h, fl, wl) in ZONES.items():
+    if name == 'oscuro': continue
+    new_room([(i, j) for i in range(x0, x1 + 1) for j in range(y0, y1 + 1)], h, fl, wl, name)
+
+def bsp(x0, y0, x1, y1, depth=0):
+    w, h = x1 - x0 + 1, y1 - y0 + 1
+    mx = rng.choice([3, 4, 4, 5, 6, 7])
+    if (w <= mx and h <= mx) or depth > 12:
+        free = [(i, j) for i in range(x0, x1 + 1) for j in range(y0, y1 + 1) if cell_room[i][j] < 0]
+        while free:     # componentes conexas
+            st = [free[0]]; comp = set(st)
+            while st:
+                a, b = st.pop()
+                for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    q = (a + d[0], b + d[1])
+                    if q in free and q not in comp: comp.add(q); st.append(q)
+            free = [c for c in free if c not in comp]
+            hh = rng.choice([2.7, 2.7, 2.7, 2.55, 3.0])
+            new_room(sorted(comp), hh, 'Moqueta', 'Papel', 'matriz')
+        return
+    if w > h or (w == h and rng.random() < .5):
+        s = rng.randint(x0 + 1, x1); bsp(x0, y0, s - 1, y1, depth + 1); bsp(s, y0, x1, y1, depth + 1)
+    else:
+        s = rng.randint(y0 + 1, y1); bsp(x0, y0, x1, s - 1, depth + 1); bsp(x0, s, x1, y1, depth + 1)
+
+bsp(0, 0, W - 1, H - 1)
+
+# fusiones ocasionales: salas en L y plantas abiertas
+for _ in range(40):
+    a = rng.randrange(len(rooms))
+    if rooms[a]['kind'] != 'matriz' or not rooms[a]['cells']: continue
+    nb = set()
+    for i, j in rooms[a]['cells']:
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p, q = i + d[0], j + d[1]
+            if 0 <= p < W and 0 <= q < H and cell_room[p][q] != a and rooms[cell_room[p][q]]['kind'] == 'matriz':
+                nb.add(cell_room[p][q])
+    if nb and len(rooms[a]['cells']) < 30:
+        b = rng.choice(sorted(nb))
+        for c in rooms[b]['cells']: cell_room[c[0]][c[1]] = a
+        rooms[a]['cells'] += rooms[b]['cells']; rooms[b]['cells'] = []
+for r in rooms:
+    if r['cells']:
+        cx = sum(c[0] for c in r['cells']) / len(r['cells']); cy = sum(c[1] for c in r['cells']) / len(r['cells'])
+        r['dark'] = (r['kind'] == 'matriz' and (cx <= 7 and cy <= 7 or rng.random() < .12)) or r['kind'] == 'dormitorio'
+        if r['kind'] == 'matriz' and not r['dark'] and rng.random() < .1: r['wall'] = rng.choice(['Rayas', 'Lunares'])
+
+# aristas entre celdas: ('v', i, j) separa (i-1,j)|(i,j); ('h', i, j) separa (i,j-1)|(i,j)
+edges = {}
+pairs = {}
+for i in range(W + 1):
+    for j in range(H):
+        a = cell_room[i - 1][j] if i > 0 else -1; b = cell_room[i][j] if i < W else -1
+        if a != b:
+            edges[('v', i, j)] = 'wall'
+            if a >= 0 and b >= 0: pairs.setdefault((min(a, b), max(a, b)), []).append(('v', i, j))
+for i in range(W):
+    for j in range(H + 1):
+        a = cell_room[i][j - 1] if j > 0 else -1; b = cell_room[i][j] if j < H else -1
+        if a != b:
+            edges[('h', i, j)] = 'wall'
+            if a >= 0 and b >= 0: pairs.setdefault((min(a, b), max(a, b)), []).append(('h', i, j))
+
+def ends(e):
+    o, i, j = e
+    if o == 'v': return (cell_room[i - 1][j] if i > 0 else -1, cell_room[i][j] if i < W else -1)
+    return (cell_room[i][j - 1] if j > 0 else -1, cell_room[i][j] if j < H else -1)
+rid = {r['kind']: n for n, r in enumerate(rooms) if r['kind'] != 'matriz'}
+# ventana interior: borde este del archivo
+WIN = [('v', 9, 13), ('v', 9, 14)]
+win_pair = tuple(sorted((rid['archivo'], cell_room[9][13])))
+for e in WIN: edges[e] = 'window'
+forbid = {win_pair}
+
+parent = list(range(len(rooms)))
+def find(a):
+    while parent[a] != a: parent[a] = parent[parent[a]]; a = parent[a]
+    return a
+plist = sorted(pairs); rng.shuffle(plist)
+doors = []
+def open_between(pr, n=1):
+    cand = [e for e in pairs[pr] if edges[e] == 'wall']
+    rng.shuffle(cand)
+    for e in cand[:n]:
+        kind = rng.choice(['open', 'open', 'door', 'door', 'arch', 'arch'])
+        if min(rooms[pr[0]]['h'], rooms[pr[1]]['h']) < 2.69 and kind == 'arch': kind = 'door'
+        if rooms[pr[0]]['kind'] in ('pasillo', 'sillas', 'archivo', 'casa', 'dormitorio') or rooms[pr[1]]['kind'] in ('pasillo', 'sillas', 'archivo', 'casa', 'dormitorio'):
+            kind = 'door'
+        edges[e] = kind; doors.append(e)
+for pr in plist:
+    if pr in forbid: continue
+    if find(pr[0]) != find(pr[1]):
+        parent[find(pr[0])] = find(pr[1]); open_between(pr)
+    elif rng.random() < .33:
+        open_between(pr)      # bucles
+# el pasillo largo y la nave tienen más accesos
+for pr in plist:
+    if pr in forbid: continue
+    ks = {rooms[pr[0]]['kind'], rooms[pr[1]]['kind']}
+    if 'nave' in ks and rng.random() < .5: open_between(pr, 1)
+    if 'pasillo' in ks and rng.random() < .25: open_between(pr, 1)
+# grandes aberturas dentro de la matriz: tramos completos sin pared
+for e, t in list(edges.items()):
+    if t == 'wall':
+        a, b = ends(e)
+        if min(a, b) >= 0 and rooms[a]['kind'] == rooms[b]['kind'] == 'matriz' and rng.random() < .07:
+            edges[e] = 'open'
+for n, r in enumerate(rooms):
+    if r['kind'] != 'matriz' or len(r['cells']) < 12 or rng.random() < .4: continue
+    cs = set(r['cells'])
+    inner = [c for c in r['cells'] if all((c[0] + d[0], c[1] + d[1]) in cs for d in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)))]
+    if inner:
+        i, j = rng.choice(inner)
+        e = rng.choice([('v', i, j), ('h', i, j)])
+        edges[e] = 'wall'
+for n, r in enumerate(rooms):
+    if r['kind'] not in ('matriz', 'sofas') or len(r['cells']) < 10 or rng.random() < .35: continue
+    cs = set(r['cells'])
+    inner = [c for c in r['cells'] if all((c[0] + d[0], c[1] + d[1]) in cs for d in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    if not inner: continue
+    i, j = rng.choice(inner); o = rng.choice('vh')
+    for k in range(rng.randint(1, 3)):
+        e = (o, i + k, j) if o == 'h' else (o, i, j + k)
+        a, b = ends(e)
+        if a == b == n and e not in edges: edges[e] = 'half'
+roots = {find(n) for n, r in enumerate(rooms) if r['cells']}
+print('Salas', sum(1 for r in rooms if r['cells']), 'componentes', len(roots))
+
+# ------------------------------------------------------------- construcción
+T = .2   # espesor de tabique
+def room_h(a): return rooms[a]['h'] if a >= 0 else 0
+
+M.update({
+    'Vivo':mat_plain('Vivo',(.116,.108,.073),.94),
+    'Marfil':mat_plain('Marfil',(.68,.613,.484),.32),
+    'Porcelana':mat_plain('Porcelana',(.62,.589,.504),.38),
+    'Grafito':mat_plain('Grafito',(.014,.016,.018),.49),
+    'Acero':mat_plain('Acero',(.54,.55,.53),.29,.83),
+    'Laton':mat_plain('Laton',(.71,.42,.158),.285,.88),
+    'Yeso':mat_plain('Yeso',(.608,.538,.375),.77),
+})
+for key,tex,til,rm in [('Moqueta','dirty_carpet',1.08,1.04),('Madera','fine_grained_wood',1.7,.74),('Roble','oak_veneer_01',1.5,.75),('Zocalo','fine_grained_wood',1.28,.8),('Tela','poly_wool_herringbone',.6,1),('Alfombra','velour_ocre',.8,.94),('PlasticoSillon','fabric_leather_02',.7,.88)]:
+    if key in M:M[key].name=key+'_anterior'
+    M[key]=mat_pbr(key,tex,til,rough_mul=rm,nstr=.72)
+# El mismo escaneo de bucle con fibras claras tanto en Cycles como en Unity
+mat=M['Moqueta']; mat['tint']=[.464,.42,.335]
+for n in mat.node_tree.nodes:
+    if n.type=='TEX_IMAGE' and 'diff' in n.image.name:
+        im=n.image; arr=np.empty(im.size[0]*im.size[1]*4,dtype=np.float32); im.pixels.foreach_get(arr)
+        arr=arr.reshape(im.size[1],im.size[0],4)
+        light=arr[::-1,:,:3].mean(axis=-1)
+        band=np.clip((light-.18)*2.1,-.28,.34)
+        n.image=save('Bucle',(1+band[...,None])*np.array(mat['tint']),True)
+        break
+FLAT.update(('Vivo','Grafito','Marfil','Porcelana','Acero','Laton','Yeso','Maniqui','AguaReal','PET','GrifoRojo','GrifoAzul','Blanco'))
+
+# Ejes locales de taller. X a lo largo del frente, Y hacia el usuario, Z arriba.
+def frame(x,y,z=0,a=0):
+    return Matrix.Translation((x,y,z)) @ Matrix.Rotation(a,4,'Z')
+def part(k,F,p,size,r=0,steps=3):
+    def build(b):
+        bmesh.ops.create_cube(b,size=1)
+        bmesh.ops.scale(b,vec=Vector(size),verts=b.verts)
+        if r:
+            bmesh.ops.bevel(b,geom=list(b.edges),offset=min(r,min(size)*.48),segments=steps,profile=.5,affect='EDGES')
+            b.normal_update()
+            for f in b.faces: f.smooth=max(map(abs,f.normal))<.99999
+    add_mesh(k,build,F @ Matrix.Translation(p))
+def knob(k,F,p,profile,n=32):
+    lathe(k,profile,F @ Matrix.Translation(p) @ Matrix.Rotation(-math.pi/2,4,'X'),seg=n)
+def face(k,F,p,r,h,n=32):
+    knob(k,F,p,[(r*.93,0),(r,min(.001,h*.2)),(r,h*.8),(r*.93,h)],n)
+def wire(k,F,points,r,n=10):
+    for p,q in zip(points,points[1:]):
+        p,q=F @ Vector(p),F @ Vector(q)
+        lathe(k,[(r,0),(r,(q-p).length)],Matrix.Translation(p) @ (q-p).to_track_quat('Z','Y').to_matrix().to_4x4(),n)
+def screw(F,p):
+    face('Acero',F,p,.0037,.0017,16)
+    part('Grafito',F,(p[0],p[1]+.00175,p[2]),(.0048,.00035,.0008))
+def outlet(o,x,s,side):
+    f=frame(x,s,.33,-side*math.pi/2) if o=='v' else frame(s,x,.33,0 if side>0 else math.pi)
+    part('Grafito',f,(0,.0013,0),(.071,.003,.114),.0014)
+    part('Marfil',f,(0,.0056,0),(.073,.010,.116),.0049,5)
+    for dz in (-.024,.024):
+        face('Grafito',f,(0,.010,dz),.020,.0014,24)
+        knob('Porcelana',f,(0,.011,dz),[(.0194,0),(.0195,.002),(.019,.0035),(.018,.004)],28)
+        for side in (-1,1):
+            part('Grafito',f,(side*.0064,.0152,dz+.004),(.0023,.0009,.008 if side>0 else .0067),.0004)
+        face('Grafito',f,(0,.0149,dz-.007),.0029,.00065,12)
+        part('Grafito',f,(0,.0152,dz-.0085),(.0057,.0007,.0025))
+    screw(f,(0,.0107,0))
+LEAVES=[]
+ARCHES=[]
+def arch(f,r,h,hi,wm):
+    # Sección de yeso continua. Los vértices se comparten entre caras, sin peldaños.
+    count=64
+    def shape(b):
+        prev=None
+        for i in range(count+1):
+            a=math.pi*i/count
+            x=r*math.cos(a); z=h+r*math.sin(a)
+            ring=[b.verts.new((x,y,v)) for y,v in ((-.10,z),(.10,z),(.10,hi),(-.10,hi))]
+            if prev:
+                for j in range(4):
+                    face0=b.faces.new((prev[j],prev[(j+1)%4],ring[(j+1)%4],ring[j]))
+                    face0.smooth=j==0
+            else:b.faces.new(ring)
+            prev=ring
+        b.faces.new(prev)
+    add_mesh(wm,_closed(shape),f)
+    # Moldura de sección escalonada barrida por jambas y arco en una pieza.
+    profile=[(-.013,-.009),(.066,-.009),(.066,.007),(.063,.011),(.056,.013),(.051,.013),(.048,.011),(.043,.008),(.023,.008),(.015,.012),(.011,.017),(.003,.019),(-.006,.018),(-.012,.013)]
+    for sign in (-1,1):
+        def trim(b):
+            rows=[(1,0,0)]+[(math.cos(math.pi*i/count),math.sin(math.pi*i/count),h) for i in range(count+1)]+[(-1,0,0)]
+            last=None
+            for c,s,z in rows:
+                now=[b.verts.new(((r+dr)*c,sign*(.10+y),z+(r+dr)*s)) for dr,y in profile]
+                if last:
+                    for j in range(len(now)):
+                        b.faces.new((last[j-1],last[j],now[j],now[j-1])).smooth=True
+                else:b.faces.new(now)
+                last=now
+            b.faces.new(last)
+        add_mesh('Yeso',_closed(trim),f)
+    ARCHES.append((f,h,r))
+    # Faja de colisión superior, por encima de la cápsula
+    p=f @ Vector((0,0,(hi+h+r)/2))
+    if hi-h-r>.02: COLL.append([*p,2*r if abs(f[0][0])>.5 else .2,.2 if abs(f[0][0])>.5 else 2*r,hi-h-r])
+def doorway(f,ang):
+    for sign in (-1,1):
+        part('Roble',f,(sign*.535,0,1.05),(.043,.217,2.1),.004)
+        part('Roble',f,(0,sign*.109,2.103),(1.235,.028,.077),.004)
+        for sx in (-1,1):
+            part('Roble',f,(sx*.574,sign*.109,1.033),(.082,.028,2.066),.004)
+            part('Barniz',f,(sx*.603,sign*.124,1.033),(.012,.009,2.066),.004)
+            part('Barniz',f,(sx*.574,sign*.111,.079),(.091,.036,.158),.004)
+    part('Roble',f,(0,0,2.083),(1.029,.208,.034),.003)
+    part('Laton',f,(0,0,.003),(1.03,.185,.006),.002)
+    if ang is None:return
+    g=f @ frame(-.508,0,0,ang)
+    part('Madera',g,(.508,0,1.033),(1.016,.043,2.044),.003)
+    for z in (.22,1.03,1.85):
+        lathe('Laton',[(.005,0),(.009,.002),(.009,.088),(.006,.091)],g @ frame(0,0,z),24)
+    for sign in (-1,1):
+        for z,height in ((.487,.61),(1.484,.808)):
+            part('Barniz',g,(.508,sign*.022,z),(.748,.009,height),.004)
+            for e in (-1,1):
+                part('Roble',g,(.508+e*.38,sign*.027,z),(.023,.019,height+.022),.008)
+                part('Roble',g,(.508,sign*.027,z+e*height/2),(.74,.019,.023),.008)
+        hand=g @ frame(.939,sign*.021,.964,0 if sign==1 else math.pi)
+        knob('Laton',hand,(0,0,0),[(.038,0),(.038,.004),(.036,.007),(.031,.009),(.031,.011),(.026,.013),(.016,.014),(.014,.019),(.011,.04),(.014,.046),(.024,.050),(.029,.057),(.03,.065),(.029,.072),(.023,.079),(.012,.084),(.002,.085)],48)
+        for z in (-.027,.027):screw(hand,(0,.012,z))
+        face('Laton',hand,(0,.001,-.077),.016,.006)
+        part('Grafito',hand,(0,.007,-.077),(.003,.0007,.011))
+    c=g @ Vector((.508,0,1.035))
+    LEAVES.append([*c,math.degrees(math.atan2(g[1][0],g[0][0]))])
+def surfaces(room):
+    left=set(room['cells'])
+    while left:
+        i,j=min(left); x=i+1; y=j+1
+        while (x,j) in left:x+=1
+        while all((u,y) in left for u in range(i,x)):y+=1
+        left.difference_update((a,b) for a in range(i,x) for b in range(j,y))
+        box(room['floor'],i*C,j*C,-.10,x*C,y*C,0,solid=True)
+        box('Techo',i*C,j*C,room['h'],x*C,y*C,room['h']+.08)
+
+def edge_geom(e, t):
+    o, i, j = e
+    if o == 'v':
+        a = cell_room[i - 1][j] if i > 0 else -1; b = cell_room[i][j] if i < W else -1
+        x = i * C; seg = (j * C, (j + 1) * C)
+    else:
+        a = cell_room[i][j - 1] if j > 0 else -1; b = cell_room[i][j] if j < H else -1
+        x = j * C; seg = (i * C, (i + 1) * C)
+    hi = max(room_h(a), room_h(b)); lo = min(room_h(x_) for x_ in (a, b) if x_ >= 0)
+    wm = rooms[a]['wall'] if a >= 0 else rooms[b]['wall']
+    if b >= 0 and rooms[b]['wall'] == 'Azulejo': wm = 'Azulejo'
+    def wbox(s0, s1, z0, z1, k=None, base=True):
+        k = k or wm
+        if o == 'v': box(k, x - T / 2, s0, z0, x + T / 2, s1, z1, solid=True)
+        else: box(k, s0, x - T / 2, z0, s1, x + T / 2, z1, solid=True)
+        if base and z0 == 0 and k != 'Azulejo':
+            if o == 'v': box('Zocalo', x - T / 2 - .015, s0, 0, x + T / 2 + .015, s1, .1)
+            else: box('Zocalo', s0, x - T / 2 - .015, 0, s1, x + T / 2 + .015, .1)
+    s0, s1 = seg
+    # Los tramos consecutivos comparten un solo paño, sin solapes coplanares
+    if t=='wall':
+        prev=(o,i,j-1) if o=='v' else (o,i-1,j)
+        if edges.get(prev)=='wall' and ends(prev)==(a,b):return
+        for da in range(1,38):
+            nex=(o,i,j+da) if o=='v' else (o,i+da,j)
+            if edges.get(nex)!='wall' or ends(nex)!=(a,b):break
+            s1+=C
+    if t == 'wall':
+        wbox(s0 - T / 2, s1 + T / 2, 0, hi)
+    elif t == 'open':
+        if hi > lo + .01: wbox(s0, s1, lo, hi, base=False)
+        for s in (s0, s1):   # pilastras en las esquinas para leer el vano
+            wbox(s - T / 2, s + T / 2, 0, hi)
+    elif t == 'door':
+        g0, g1 = s0 + .45, s1 - .45
+        wbox(s0 - T / 2, g0, 0, hi); wbox(g1, s1 + T / 2, 0, hi)
+        wbox(g0, g1, 2.1, hi, base=False)
+        ang=None
+        if rng.random()<.35:
+            ang=rng.choice([-1,1])*math.radians(rng.uniform(65,105))
+        f=frame(x,(g0+g1)/2,0,math.pi/2) if o=='v' else frame((g0+g1)/2,x)
+        doorway(f,ang)
+    elif t == 'half':
+        wbox(s0 - T / 2, s1 + T / 2, 0, 1.1)
+        if o == 'v': box('Roble', x - T / 2 - .03, s0 - T / 2 - .03, 1.1, x + T / 2 + .03, s1 + T / 2 + .03, 1.14)
+        else: box('Roble', s0 - T / 2 - .03, x - T / 2 - .03, 1.1, s1 + T / 2 + .03, x + T / 2 + .03, 1.14)
+    elif t == 'arch':
+        g0, g1 = s0 + .3, s1 - .3; mid = (g0 + g1) / 2; rr = (g1 - g0) / 2; spring = 1.95
+        spring=min(spring,lo-rr-.106)
+        wbox(s0-T/2,g0,0,hi); wbox(g1,s1+T/2,0,hi)
+        f=frame(x,mid,0,math.pi/2) if o=='v' else frame(mid,x)
+        arch(f,rr,spring,hi,wm)
+    elif t == 'window':
+        wbox(s0 - T / 2, s1 + T / 2, 0, .95); wbox(s0 - T / 2, s1 + T / 2, 2.05, hi, base=False)
+        if o == 'v':
+            box('Roble', x - .16, s0 - T / 2, .95, x + .16, s1 + T / 2, 1.0)
+            box('Vidrio', x - .004, s0, 1.0, x + .004, s1, 2.05, solid=True)
+            for s in (s0, s1): box('Gris', x - .05, s - .03, 1.0, x + .05, s + .03, 2.05)
+        else:
+            box('Roble', s0 - T / 2, x - .16, .95, s1 + T / 2, x + .16, 1.0)
+            box('Vidrio', s0, x - .004, 1.0, s1, x + .004, 2.05, solid=True)
+
+for e,t in edges.items():edge_geom(e,t)
+print("Puertas y arcos:",len(LEAVES),len(ARCHES))
+
+LIGHTS = []
+for n, r in enumerate(rooms):
+    if not r['cells']: continue
+    surfaces(r)
+    ox, oy = rng.randint(0, 1), rng.randint(0, 1)
+    for i, j in r['cells']:
+        x0, y0 = i * C, j * C
+
+        for tt in range(2):
+            q = rng.random()
+            if q < .05 or (q < .07 and r['kind'] == 'matriz'):
+                tx0 = x0 + rng.choice([0, .6, 1.2]) + .2; ty0 = y0 + rng.choice([0, .6, 1.2]) + .2
+                # Difusor de retorno en lugar de cuadrados flotantes, ajustado a la retícula
+                if q>=.05:
+                    vx0=x0+.5;vy0=y0+.5;h0=r['h']
+                    if tt==0 and r['kind']!='pasillo':
+                        box('Marco',vx0-.228,vy0-.228,h0-.021,vx0+.228,vy0+.228,h0)
+                        box('Grafito',vx0-.206,vy0-.206,h0-.024,vx0+.206,vy0+.206,h0-.021)
+                        for q0 in range(13):
+                            yy=vy0-.185+q0*.03
+                            box('Marco',vx0-.203,yy,h0-.029,vx0+.203,yy+.019,h0-.023)
+        step = 2
+        if (i + ox) % step == 0 and (j + oy) % step == 0 and r['kind'] != 'pasillo' or (r['kind'] == 'pasillo' and i % 2 == 0):
+            if rng.random() < .22 and r['kind'] == 'matriz': continue
+            state = 'on'
+            if r.get('dark'): state = 'off' if rng.random() < .9 else 'on'
+            elif rng.random() < .1: state = 'off'
+            elif rng.random() < .05: state = 'flicker'
+            cx, cy = x0 + C / 2, y0 + C / 2
+            rot = (r['kind'] in ('pasillo',) or rng.random() < .5)
+            if r['kind'] == 'casa': state = 'off'
+            if r['kind'] == 'nave' and j >= 18: state = 'off'
+            sq = r['kind'] in ('matriz', 'sofas', 'almacen') and (n % 2 == 0)
+            LIGHTS.append(dict(x=cx, y=cy, z=r['h'], state=state, rot=rot, sq=sq, cold=r['wall'] == 'Azulejo', room=r['kind']))
+
+# pilares de la nave
+x0, y0, x1, y1 = ZONES['nave'][0]
+for i in range(x0 + 2, x1, 2):
+    for j in range(y0 + 2, y1, 2):
+        px, py = i * C, j * C
+        box('Papel', px - .35, py - .35, 0, px + .35, py + .35, 4.8, solid=True)
+        box('Zocalo', px - .365, py - .365, 0, px + .365, py + .365, .1)
+
+# galería alta en la nave con escalera que sube a la penumbra
+GX0, GX1, GY0, GY1, GZ = 28.0, 52.0, 36.0, 40.0, 2.4
+box('Moqueta', GX0, GY0, GZ - .15, GX1, GY1, GZ, solid=True)
+box('Techo', GX0, GY0, GZ - .2, GX1, GY1, GZ - .15)
+box('Papel', GX0 + 1.4, GY0 - .1, GZ - .3, GX1, GY0, GZ)
+box('Barniz', GX0 + 1.4, GY0 - .125, GZ - .05, GX1, GY0 - .095, GZ + .006)       # canto de roble de la galería
+def rail(x0, y0, x1, y1, z0, h=.95):
+    """Barandilla de roble: zócalo, balaustres torneados, pasamanos moldurado y postes."""
+    L_ = math.hypot(x1 - x0, y1 - y0); n_ = max(1, int(L_ / .13))
+    for kk in range(1, n_):
+        baluster('Barniz', x0 + (x1 - x0) * kk / n_, y0 + (y1 - y0) * kk / n_, z0 + .06, h - .1)
+    sweep('Barniz', rounded_rect(.075, .06, .012, 2), (x0, y0, z0 + .03), (x1, y1, z0 + .03), smooth=False)
+    sweep('Barniz', HANDRAIL, (x0, y0, z0 + h - .03), (x1, y1, z0 + h - .03))
+    np_ = max(1, int(L_ / 4.0))
+    for kk in range(np_ + 1):
+        if kk == 0 and NEWEL_TOP: continue
+        newel('Barniz', x0 + (x1 - x0) * kk / np_, y0 + (y1 - y0) * kk / np_, z0, h + .17)
+    COLL.append([(x0 + x1) / 2, (y0 + y1) / 2, z0 + .55, abs(x1 - x0) + .12, abs(y1 - y0) + .12, 1.1])
+SX0, SX1, SY0, NST = 28.1, 29.4, 31.4, 16
+tread = (GY0 - SY0) / NST; rise = GZ / NST; slope = rise / tread
+SXR = SX1 + .022                       # eje de la zanca y de la barandilla
+NEWEL_TOP = True
+newel('Barniz', SXR, GY0 + .05, GZ, 1.12)
+rail(SXR, GY0 + .05, GX1 - .1, GY0 + .05, GZ)
+# escalera: huellas de roble con mamperlán, contrahuellas pintadas, alfombra central y zanca cerrada
+prism_x('Papel', [(SY0, 0), (GY0, 0), (GY0, GZ - .02)], SX0, SX1)
+for k in range(NST):
+    y0_ = SY0 + k * tread; y1_ = y0_ + tread; zt = (k + 1) * rise
+    box('Pintura', SX0, y0_, k * rise, SX1, y1_, zt - .03)
+    sweep('Barniz', rounded_rect(.03, .03, .012, 2), (SX0, y0_ - .012, zt - .015), (SX1 + .0, y0_ - .012, zt - .015), smooth=True)
+    box('Barniz', SX0, y0_, zt - .03, SX1, y1_, zt)
+    box('Moqueta', SX0 + .2, y0_ - .028, zt, SX1 - .2, y1_, zt + .008)
+    box('Moqueta', SX0 + .2, y0_ - .006, k * rise, SX1 - .2, y0_, zt - .03)
+    cyl('Metal', SX0 + .17, y0_ + .005, zt - .045, zt - .035, .006, 6); cyl('Metal', SX1 - .17, y0_ + .005, zt - .045, zt - .035, .006, 6)
+    COLL.append([(SX0 + SX1) / 2, y0_ + tread / 2, zt / 2, SX1 - SX0, tread, zt])
+ztop = lambda y: slope * (y - SY0) + .2
+prism_x('Barniz', [(SY0 - .04, 0), (GY0, GZ - .1), (GY0, GZ + .05), ((GZ + .05 - .2) / slope + SY0, GZ + .05), (SY0 - .04, ztop(SY0 - .04))], SX1, SX1 + .045)
+for k in range(NST):
+    for f_ in (.25, .75):
+        yy = SY0 + (k + f_) * tread
+        if yy < SY0 + .12: continue
+        baluster('Barniz', SXR, yy, ztop(yy), rise + .87 - .2)
+newel('Barniz', SXR, SY0 + .02, 0, 1.12)
+sweep('Barniz', HANDRAIL, (SXR, SY0 + .02, slope * .02 + rise + .87), (SXR, GY0 + .05, slope * (GY0 + .05 - SY0) + rise + .87))
+# pasamanos de pared en el lado del muro, con soportes
+circ = [(.022 * math.cos(2 * math.pi * q / 12), .022 * math.sin(2 * math.pi * q / 12)) for q in range(12)]
+hz = lambda y: slope * (y - SY0) + rise + .86
+sweep('Metal', circ, (SX0 + .07, SY0 + .3, hz(SY0 + .3)), (SX0 + .07, GY0 - .2, hz(GY0 - .2)))
+for yy in (SY0 + .5, SY0 + 2.3, GY0 - .4):
+    box('Metal', SX0 + .0, yy - .01, hz(yy) - .045, SX0 + .07, yy + .01, hz(yy) - .03)
+    cyl('Metal', SX0 + .01, yy, hz(yy) - .07, hz(yy) - .01, .025, 12)
+COLL.append([SXR, (SY0 + GY0) / 2, 1.75, .1, GY0 - SY0, 3.5])
+box('Zocalo', SX1, SY0 - .04, 0, SX1 + .05, GY0, .1)
+
+# luminarias
+for L in LIGHTS:
+    w, d = (1.2, .6) if not L['rot'] else (.6, 1.2)
+    if L.get('sq'): w = d = .6
+    z = L['z']
+    # Reborde interior del plafón
+    box('Grafito',L['x']-w/2-.009,L['y']-d/2-.009,z-.062,L['x']+w/2+.009,L['y']+d/2+.009,z-.058)
+    box('Marco', L['x'] - w / 2 - .03, L['y'] - d / 2 - .03, z - .06, L['x'] + w / 2 + .03, L['y'] + d / 2 + .03, z)
+    k = 'Apagado' if L['state'] == 'off' else ('DifusorFrio' if L['cold'] else 'Difusor')
+    box(k, L['x'] - w / 2, L['y'] - d / 2, z - .066, L['x'] + w / 2, L['y'] + d / 2, z - .06)
+
+# ----------------------------------------------------------------- atrezzo
+def wall_spots(kind, side):
+    """Puntos junto a paredes macizas de una sala: side en N,S,E,O."""
+    r = rooms[rid[kind]] if isinstance(kind, str) else kind
+    out = []
+    for i, j in r['cells']:
+        e = {'S': ('h', i, j), 'N': ('h', i, j + 1), 'O': ('v', i, j), 'E': ('v', i + 1, j)}[side]
+        if edges.get(e) == 'wall':
+            cx, cy = i * C + 1, j * C + 1
+            off = {'S': (0, -1 + T / 2), 'N': (0, 1 - T / 2), 'O': (-1 + T / 2, 0), 'E': (1 - T / 2, 0)}[side]
+            out.append((cx + off[0], cy + off[1]))
+    return out
+ROT = {'S': 0, 'N': math.pi, 'O': -math.pi / 2, 'E': math.pi / 2}   # mirar hacia el interior
+
+def office_chair(x, y, a):
+    R = lambda px, py: (x + px * math.cos(a) - py * math.sin(a), y + px * math.sin(a) + py * math.cos(a))
+    for k in range(5):
+        t = a + k * 2 * math.pi / 5
+        box('Negro', x - .02, y, .06, x + .02, y + .3, .09, rot=t, piv=(x, y, 0))
+        cyl('Negro', x + .3 * math.cos(t + math.pi / 2), y + .3 * math.sin(t + math.pi / 2), 0, .05, .025, 8)
+    cyl('Gris', x, y, .08, .45, .025)
+    g=frame(x,y,0,a)
+    def seat(b):
+        pillow(b,(0,0,.485),(.254,.245,.052),(.008,.002,.025),cuts=5)
+        pillow(b,(0,-.224,.761),(.227,.053,.231),(.012,.024,.026),rx=.12,cuts=6)
+    soft_object('Respaldo','PlasticoSillon',seat,x,y,a,0,.042)
+    part('Grafito',g,(0,0,.42),(.38,.39,.036),.015)
+    for s in (-1,1):
+        wire('Acero',g,[(s*.17,0,.42),(s*.27,.02,.47),(s*.27,.015,.657)],.014)
+        part('Grafito',g,(s*.27,.018,.664),(.053,.277,.034),.016,6)
+    part('Grafito',g,(0,-.236,.573),(.079,.039,.297),.016)
+    lathe('Acero',[(.034,.09),(.034,.256),(.023,.266),(.022,.422)],g,28)
+
+def plastic_chair(x, y, a, z=0.0, tilt=False):
+    """Silla monobloque de plástico (modelo escaneado). Tumbada sobre el respaldo si tilt."""
+    ph('plastic_monobloc_chair_01', x, y, a, z=z, coll=False, tilt=tilt)
+
+def shelf_levels(name):
+    obs, lo, hi = ph_template(name); zs = []
+    for o in obs:
+        for pg in o.data.polygons:
+            n = o.matrix_world.to_3x3() @ pg.normal
+            if n.z > .95 and pg.area > .02: zs.append(round((o.matrix_world @ pg.center).z, 2))
+    out = []
+    for z in sorted(set(zs)):
+        if not out or z - out[-1] > .2: out.append(z)
+    return out
+
+def shelf(x, y, a):
+    """Estantería metálica de archivo (modelo escaneado) con cajas de cartón reales."""
+    ph('steel_frame_shelves_01', x, y, a)
+    for z in SHELF_Z:
+        for q in range(rng.randint(0, 2)):
+            bx = rng.uniform(-.3, .3); s_ = rng.uniform(.75, .95)
+            px_, py_ = R2(x, y, a, bx, 0)
+            ph('cardboard_box_01', px_, py_, a + math.pi / 2 + rng.uniform(-.12, .12), z=z + .18 * s_, s=s_, coll=False)
+
+PROPS = []
+POINTS = []   # (x, y, z, potencia, color)
+def R2(x, y, a, lx, ly):
+    return x + lx * math.cos(a) - ly * math.sin(a), y + lx * math.sin(a) + ly * math.cos(a)
+def lbox(k, x, y, a, z, lx0, ly0, lz0, lx1, ly1, lz1, solid=False):
+    box(k, x + lx0, y + ly0, z + lz0, x + lx1, y + ly1, z + lz1, rot=a, piv=(x, y, 0), solid=False)
+def floor_lamp(x, y, on=True):
+    """Lámpara de pie: base abombada, varilla de latón y pantalla de tela con grosor."""
+    lathe('Negro', [(.16, 0), (.16, .015), (.14, .03), (.06, .045), (.018, .06)], Matrix.Translation((x, y, 0)), seg=24)
+    cyl('Metal', x, y, .05, 1.47, .011, 10)
+    lathe('Metal', [(.03, 0), (.03, .03), (.012, .05)], Matrix.Translation((x, y, 1.42)), seg=12)
+    sh = [(.25, 1.44), (.17, 1.72), (.165, 1.72), (.245, 1.44)]
+    lathe_loop('Tulipa' if on else 'Lana', sh, Matrix.Translation((x, y, 0)), seg=40)
+    if on: POINTS.append((x, y, 1.55, 70, (1, .72, .45)))
+def street_lamp(x, y, a, h):
+    """Farola de calle escaneada, dentro de un almacén."""
+    T, lo, hi = ph('street_lamp_01', x, y, a, s=h / 3.87)
+    POINTS.append((x, y, h - .45, 90, (1, .7, .38)))
+def pallet(x, y, a, z):
+    for q in range(5): lbox('Madera', x, y, a, z, -.6, -.4 + q * .19, .122, .6, -.4 + q * .19 + .1, .144)
+    for q in (-.55, -.05, .45):
+        for r_ in (-.4, -.05, .3): lbox('Madera', x, y, a, z, q, r_, .022, q + .1, r_ + .1, .122)
+    for r_ in (-.4, -.05, .3): lbox('Madera', x, y, a, z, -.6, r_, 0, .6, r_ + .1, .022)
+def wood_shelf(x, y, a, w=1.6):
+    h = w / 2
+    for sx in (-h, h - .03): lbox('Madera', x, y, a, 0, sx, -.22, 0, sx + .03, .22, 2.0)
+    lbox('Madera', x, y, a, 0, -h, .2, 0, h, .22, 2.0)
+    for z in (.08, .55, 1.0, 1.45, 1.95):
+        lbox('Madera', x, y, a, z, -h, -.22, 0, h, .22, .03)
+        for b in range(rng.randint(0, 3)):
+            bw = rng.uniform(.25, .45); bx = rng.uniform(-h + .05, h - .05 - bw)
+            s_ = rng.uniform(.7, .88); px_, py_ = R2(x, y, a, bx + bw / 2, 0)
+            ph('cardboard_box_01', px_, py_, a + math.pi / 2 + rng.uniform(-.15, .15), z=z + .03 + .18 * s_, s=s_, coll=False)
+    COLL.append([x, y, 1.0, (w if abs(math.sin(a)) < .7 else .45), (.45 if abs(math.sin(a)) < .7 else w), 2.0])
+def papers(x, y, n, spread):
+    for q in range(n):
+        px_, py_ = x + rng.gauss(0, spread), y + rng.gauss(0, spread)
+        box('Hoja', px_ - .105, py_ - .148, .002 + q * .0004, px_ + .105, py_ + .148, .003 + q * .0004, rot=rng.uniform(0, 3.14))
+def bed(x, y, a):
+    """Somier de hierro antiguo escaneado con colchón de lana."""
+    ph('old_bed_frame', x, y, a, hmax=1.0)
+    mattress(x, y, a, BED_Z)
+BED_Z = .40
+def mannequin(x, y, a):
+    # Maniquí de escaparate moldeado en resina, con contrapposto y juntas de montaje.
+    f=frame(x,y,0,math.radians(143))
+    def form(rows,k='Maniqui',F=f,n=32):
+        def build(b):
+            prev=None
+            for z,cx,cy,rx,ry in rows:
+                ring=[b.verts.new((cx+rx*math.cos(2*math.pi*i/n),cy+ry*math.sin(2*math.pi*i/n),z)) for i in range(n)]
+                if prev:
+                    for i in range(n):b.faces.new((prev[i-1],prev[i],ring[i],ring[i-1])).smooth=True
+                else:b.faces.new(ring)
+                prev=ring
+            b.faces.new(prev)
+        add_mesh(k,_closed(build),F)
+    lathe('Acero',[(.226,.002),(.228,.004),(.228,.011),(.225,.014)],f,64)
+    for s in (-1,1):
+        a=.043*s
+        form([(.014,.104*s,a+.052,.042,.118),(.023,.104*s,a+.052,.045,.12),(.05,.104*s,a+.048,.044,.114),(.069,.105*s,a+.012,.039,.078),(.096,.105*s,a-.014,.033,.047),(.14,.105*s,a-.018,.03,.039),(.20,.101*s,a-.019,.034,.044),(.29,.094*s,a-.025,.05,.058),(.36,.091*s,a-.029,.057,.068),(.41,.088*s,a-.023,.052,.059),(.475,.087*s,a+.002,.049,.056),(.50,.086*s,a+.007,.052,.059),(.526,.086*s,a+.003,.051,.056),(.62,.085*s,a*.87,.063,.071),(.74,.081*s,a*.55,.077,.092),(.84,.079*s,a*.22-.006,.081,.099),(.893,.078*s,-.012,.077,.089),(.924,.078*s,-.012,.055,.073)])
+    form([(.825,0,-.013,.064,.053),(.857,0,-.016,.134,.093),(.905,0,-.014,.162,.109),(.949,0,-.01,.167,.113),(.985,-.005,-.009,.155,.106),(1.054,-.014,0,.135,.091),(1.088,-.015,0,.126,.089),(1.131,-.014,0,.13,.092),(1.195,-.007,0,.147,.10),(1.26,.002,.006,.165,.111),(1.31,.005,.009,.171,.112),(1.38,.009,0,.174,.098),(1.412,.009,-.008,.182,.087),(1.433,.01,-.011,.172,.078),(1.458,.012,-.013,.117,.064),(1.479,.012,-.018,.068,.052),(1.497,.012,-.015,.051,.05),(1.55,.01,-.003,.045,.049),(1.579,.01,.004,.047,.05)])
+    head=f @ frame(.01,0,1.51,-.19) @ Matrix.Rotation(-.09,4,'Y')
+    form([(.02,0,.05,.015,.025),(.032,0,.041,.045,.059),(.065,0,.026,.067,.078),(.10,0,.014,.078,.091),(.145,0,.006,.083,.101),(.18,0,0,.085,.101),(.212,0,-.005,.081,.094),(.24,0,-.007,.065,.078),(.258,0,-.01,.044,.055),(.266,0,-.01,.025,.032),(.27,0,-.01,.005,.005)],F=head,n=48)
+    for s in (-1,1):
+        def limb(rows): form([(z,.008+s*u,v+(1.34-z)*.08*s,r,t) for z,u,v,r,t in rows],n=24)
+        limb([(.815,.24,.046,.023,.024),(.85,.244,.042,.026,.025),(.96,.248,.007,.034,.037),(1.032,.245,-.02,.043,.045),(1.092,.239,-.034,.041,.043),(1.122,.236,-.038,.037,.041),(1.19,.224,-.025,.044,.047),(1.29,.21,-.006,.052,.058),(1.345,.202,-.003,.063,.065),(1.39,.191,-.009,.062,.066),(1.42,.178,-.01,.043,.048),(1.434,.165,-.01,.016,.026)])
+        limb([(.725,.233,.061,.013,.029),(.754,.24,.06,.02,.04),(.79,.241,.052,.021,.036),(.814,.24,.046,.023,.024)])
+        for j in range(4):
+            yy=.033+j*.018;zz=.637+(.022,.003,0,.011)[j]
+            limb([(zz,.209,yy,.003,.004),(zz+.008,.213,yy,.007,.007),(.699,.231,yy,.008,.008),(.741,.237,yy,.009,.009)])
+        limb([(.71,.203,.096,.005,.005),(.725,.209,.098,.01,.011),(.777,.233,.078,.013,.015)])
+    COLL.append([x,y,.9,.51,.48,1.8])
+
+# Sala de las sillas: densidad puntual de un único objeto
+sx0, sy0, sx1, sy1 = [v * C for v in ZONES['sillas'][0]]
+for n in range(70):
+    x = rng.uniform(sx0 + .6, sx1 + C - .6); y = rng.uniform(sy0 + .6, sy1 + C - .6)
+    a = rng.uniform(0, 2 * math.pi)
+    if rng.random() < .25:
+        for s in range(rng.randint(2, 6)): plastic_chair(x, y, a + rng.uniform(-.04, .04), z=s * .045)
+    else:
+        plastic_chair(x, y, a, tilt=rng.random() < .3)
+COLL.append([(sx0 + sx1 + C) / 2, (sy0 + sy1 + C) / 2, .45, sx1 - sx0 + C - 1.4, sy1 - sy0 + C - 1.4, .9])
+
+# Archivo: estanterías visibles desde la ventana
+SHELF_Z = shelf_levels('steel_frame_shelves_01'); print('Baldas', SHELF_Z)
+ax0, ay0, ax1, ay1 = [v * C for v in ZONES['archivo'][0]]
+for k, yy in enumerate([ay0 + 1.6, ay0 + 3.6, ay0 + 5.6, ay0 + 7.4]):
+    for xx in (ax0 + 2.0, ax0 + 3.2, ax0 + 5.6, ax0 + 6.8):
+        if rng.random() < .8: shelf(xx, yy, 0)
+
+def lathe_loop(k, prof, M4, seg=32):
+    """Revoluciona un perfil cerrado (r, z): sirve para piezas huecas como una garrafa."""
+    def fn(b):
+        rings = [[b.verts.new((r * math.cos(2 * math.pi * s / seg), r * math.sin(2 * math.pi * s / seg), z)) for s in range(seg)] for r, z in prof]
+        n = len(rings)
+        for i in range(n):
+            a_, b_ = rings[i], rings[(i + 1) % n]
+            for s in range(seg):
+                f = b.faces.new((a_[s], a_[(s + 1) % seg], b_[(s + 1) % seg], b_[s])); f.smooth = True
+    add_mesh(k, _closed(fn), M4)
+
+def water_cooler(fx, fy):
+    """Fuente de agua de oficina con garrafa de 19 l boca abajo. Frente hacia +X."""
+    g=frame(fx,fy,0,-math.pi/2)
+    part('Grafito',g,(0,0,.021),(.308,.318,.042),.012)
+    part('Blanco',g,(0,0,.281),(.318,.32,.49),.022,6)
+    part('Porcelana',g,(0,.16,.29),(.288,.013,.437),.006)
+    part('Grafito',g,(0,.167,.471),(.094,.007,.013),.003)
+    part('Blanco',g,(0,-.072,.728),(.317,.176,.47),.019,5)
+    part('Grafito',g,(0,.015,.691),(.26,.018,.313),.008)
+    for s in (-1,1):
+        part('Blanco',g,(s*.141,.071,.694),(.036,.16,.37),.014,5)
+        for k in range(11):
+            part('Grafito',g,(s*.159,-.048,.135+.012*k),(.002,.145,.004),.0008)
+    part('Blanco',g,(0,0,.907),(.326,.331,.156),.023,6)
+    part('Acero',g,(0,.162,.908),(.246,.009,.052),.004)
+    part('Grafito',g,(0,.17,.908),(.227,.008,.042),.003)
+    for j in range(3):face(('GrifoAzul','Led','GrifoRojo')[j],g,(-.042+j*.042,.173,.908),.004,.003)
+    for x,k in ((-.058,'GrifoAzul'),(.058,'GrifoRojo')):
+        knob('Acero',g,(x,.023,.784),[(.027,0),(.027,.008),(.022,.011),(.014,.014),(.014,.08),(.017,.085),(.017,.097),(.013,.103)])
+        lathe('Acero',[(.009,.733),(.011,.736),(.011,.744),(.009,.745),(.012,.765),(.017,.77),(.017,.8),(.014,.81)],g@frame(x,.111),32)
+        lathe('Grafito',[(.007,.732),(.007,.734)],g@frame(x,.111),20)
+        part(k,g,(x,.124,.809),(.039,.071,.016),.007,5)
+        part(k,g,(x,.155,.818),(.039,.015,.026),.006,5)
+        for z in range(3):part('Marfil',g,(x,.162,.814+z*.004),(.026,.002,.001))
+    part('Grafito',g,(0,.095,.535),(.275,.18,.036),.013,5)
+    for q in range(19):part('Acero',g,(-.117+q*.013,.095,.555),(.008,.139,.005),.002)
+    part('Acero',g,(0,.184,.539),(.241,.004,.016),.001)
+    for h in (.586,.805):
+        part('Blanco',g,(-.178,.01,h),(.067,.043,.023),.008)
+    cyl('PET', fx+.015,fy+.202,.563,.865,.037,48)
+    cyl('Hoja', fx+.015,fy+.202,.545,.848,.032,40)
+    for j in range(14):cyl('Marfil',fx+.015,fy+.202,.548+j*.008,.551+j*.008,.034,32)
+    lathe('Acero',[(.038,.855),(.039,.862),(.038,.869),(.029,.871)],Matrix.Translation((fx+.015,fy+.202,0)),36)
+    lathe('Grafito',[(.055,1.029),(.056,1.036),(.046,1.04),(.036,1.04)],g,48)
+    lathe('GrifoAzul',[(.032,1.037),(.033,1.04),(.033,1.053),(.031,1.056)],g,48)
+
+    lathe('Blanco', [(.152, 0), (.154, .012), (.13, .03), (.075, .05), (.05, .055)], Matrix.Translation((fx, fy, .98)), seg=32)
+    out = [(.028, .99), (.03, 1.06), (.034, 1.075), (.07, 1.11), (.112, 1.145), (.134, 1.185)]
+    z = 1.21
+    while z < 1.45: out += [(.135, z), (.129, z + .02)]; z += .04
+    out += [(.135, 1.47), (.131, 1.495), (.11, 1.51), (.06, 1.52), (.004, 1.522)]
+    inn = [(max(r - .003, .002), z_ - (.003 if z_ > 1.5 else 0)) for r, z_ in reversed(out)]
+    lathe_loop('PET', out + inn, Matrix.Translation((fx, fy, 0)),seg=64)
+    wat = [(max(r - .0045, .002), z_) for r, z_ in out if z_ < 1.36]
+    wat = [(.002, .995)] + [(r, max(z_, .995)) for r, z_ in wat] + [(wat[-1][0], 1.36), (.002, 1.36)]
+    lathe('AguaReal', wat, Matrix.Translation((fx, fy, 0)), seg=64)
+    COLL.append([fx + .02, fy, .76, .4, .42, 1.52])
+# Nave: silla de oficina sola frente a un pilar, fuente de agua
+office_chair(40.6, 31.3, .4); COLL.append([40.6, 31.3, .5, .6, .6, 1.0])
+spots = wall_spots('nave', 'O')
+if spots:
+    fx, fy = spots[len(spots) // 2]; fx += .25
+    water_cooler(fx, fy)
+    PROPS.append(('fuente', fx, fy))
+# Máquina expendedora encendida: indicio de vida en una sala de la matriz
+cands = [r for r in rooms if r['kind'] == 'matriz' and r['cells'] and not r.get('dark') and 8 <= len(r['cells']) <= 16]
+vm = cands[len(cands) // 3]
+for side in 'NSEO':
+    sp = wall_spots(vm, side)
+    if sp:
+        vx, vy = sp[0]; a = ROT[side]; break
+VM = (vx, vy, a)
+def vending(x,y,a):
+    d=Vector((-math.sin(a),math.cos(a),0))
+    c=Vector((x,y,0))+d*.42
+    g=frame(c.x,c.y,0,a)
+    part('Grafito',g,(0,0,.92),(.89,.68,1.82),.024)
+    part('Maquina',g,(0,.32,.945),(.902,.079,1.805),.023)
+    for u in (-.43,.43):part('Acero',g,(u,.367,.947),(.016,.022,1.751),.004)
+    part('Grafito',g,(-.094,.36,1.131),(.612,.015,1.247),.007)
+    for i in range(5):
+        h=.55+i*.226
+        part('Acero',g,(-.094,.404,h),(.594,.1,.028),.004)
+        part('Panel',g,(-.094,.394,h+.19),(.581,.008,.008))
+        for j in range(6):
+            k=('Maquina','GrifoAzul','GrifoRojo','Marfil','Laton','GrifoAzul')[(i*3+j//2)%6]
+            t=-.337+j*.097
+            lathe(k,[(.029,0),(.033,.009),(.033,.117),(.029,.125)],g@frame(t,.406,h+.016),20)
+            lathe('Acero',[(.029,0),(.031,.002),(.03,.004)],g@frame(t,.406,h+.14),20)
+            part('Marfil',g,(t,.44,h+.086),(.023,.002,.012),.0008)
+            part('Porcelana',g,(t,.456,h),(.043,.002,.014))
+    part('Panel',g,(-.094,.391,1.69),(.586,.021,.081),.006)
+    part('Vidrio',g,(-.094,.462,1.131),(.606,.004,1.248))
+    for u in (-.401,.213):part('Acero',g,(u,.409,1.131),(.015,.125,1.26),.003)
+    part('Grafito',g,(.317,.371,1.17),(.144,.046,.64),.015)
+    part('Led',g,(.317,.396,1.405),(.094,.002,.026))
+    for i in range(4):
+        for j in range(3):part('Acero',g,(.28+j*.037,.396,1.31-i*.036),(.031,.013,.024),.004)
+    face('Acero',g,(.317,.393,1.076),.041,.014)
+    part('Grafito',g,(.317,.408,1.076),(.005,.003,.035))
+    part('Grafito',g,(-.094,.369,.27),(.60,.043,.245),.02)
+    part('Acero',g,(-.094,.39,.29),(.558,.012,.17),.005)
+    for i in range(12):part('Grafito',g,(.305,.36,.175+.013*i),(.191,.004,.006))
+    COLL.append([c.x,c.y,.92,.9,.9,1.85])
+    return c+d*.46
+
+VMF = vending(vx, vy, a)
+
+# Televisor CRT encendido en la zona oscura
+dk = [r for r in rooms if r.get('dark') and r['cells']]
+tvr = max(dk, key=lambda r: len(r['cells']))
+for side in 'NESO':
+    sp = wall_spots(tvr, side)
+    if sp: break
+ta = ROT[side]; tdv = Vector((-math.sin(ta), math.cos(ta), 0))
+tc = Vector((*sp[len(sp) // 2], 0)) + tdv * .45
+tx, ty = tc.x, tc.y
+box('Gris', tx - .4, ty - .25, 0, tx + .4, ty + .25, .7, rot=ta, piv=(tx, ty, 0))
+box('Plastico', tx - .3, ty - .22, .7, tx + .3, ty + .23, 1.18, rot=ta, piv=(tx, ty, 0))
+box('Pantalla', tx - .23, ty + .23, .78, tx + .23, ty + .24, 1.12, rot=ta, piv=(tx, ty, 0))
+COLL.append([tx, ty, .6, .8, .8, 1.2])
+TV = (tx, ty, ta)
+
+def room_center(r):
+    return (sum(c[0] for c in r['cells']) / len(r['cells']) * C + 1, sum(c[1] for c in r['cells']) / len(r['cells']) * C + 1)
+
+# Pasillo: señal de salida que no lleva a ninguna parte y reloj
+px0, py0, px1, py1 = [v * C for v in ZONES['pasillo'][0]]
+ex, ey = px1 + C - T / 2 - .01, py0 + 1
+box('Salida', ex - .02, ey - .2, 2.0, ex, ey + .2, 2.16)
+box('Negro', ex - .06, ey - .22, 1.98, ex - .02, ey + .22, 2.18)
+clock=frame(41,py0+.10,1.95)
+knob("Laton",clock,(0,0,0),[(.168,.003),(.172,.015),(.172,.045),(.169,.053),(.164,.055)],64)
+for j in range(60):
+    part("Grafito",clock@Matrix.Rotation(j*math.pi/30,4,'Y'),(0,.056,.138),(.006 if j%5==0 else .002,.002,.02 if j%5==0 else .008))
+face('Laton',clock,(0,.059,0),.011,.004)
+add_mesh('Reloj', lambda b: bmesh.ops.create_cone(b, cap_ends=True, segments=64, radius1=.16, radius2=.16, depth=.04),
+         Matrix.Translation((20 * C + 1, py0 + T / 2 + .0355, 1.95)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+box('Negro', 20 * C + .995, py0 + T / 2 + .055, 1.95, 20 * C + 1.005, py0 + T / 2 + .06, 2.07)
+box('Negro', 20 * C + 1, py0 + T / 2 + .055, 1.945, 20 * C + 1.09, py0 + T / 2 + .06, 1.955)
+
+# Rejilla al final del azulejo: luz cian de algo que hay detrás
+gx0, gy0, gx1, gy1 = [v * C for v in ZONES['rejilla'][0]]
+gy = gy1 + C - T / 2 - .02
+gx = (gx0 + gx1 + C) / 2
+box('Cian', gx - .9, gy - .01, .25, gx + .9, gy + .005, 1.5)
+for k in range(13):
+    xx = gx - .9 + k * .15
+    box('Metal', xx - .012, gy - .06, .25, xx + .012, gy - .03, 1.5)
+box('Metal', gx - .95, gy - .07, .2, gx + .95, gy - .02, .25); box('Metal', gx - .95, gy - .07, 1.5, gx + .95, gy - .02, 1.55)
+GRATE = (gx, gy)
+
+# Enchufes y rejillas de ventilación en paredes
+OUTLETS = []
+for e, t in edges.items():
+    if t != 'wall' or rng.random() > .12: continue
+    o, i, j = e
+    a, b = ends(e)
+    for side, r in ((-1, a), (1, b)):
+        if r < 0 or rooms[r]['wall'] == 'Azulejo' or rng.random() < .5: continue
+        s = (j if o == 'v' else i) * C + rng.uniform(.5, 1.5)
+        x = (i if o == 'v' else j) * C + side * (T / 2)
+        OUTLETS.append((o, x, s, side, 'oscura' if rooms[r].get('dark') else rooms[r]['kind']))
+        outlet(o,x,s,side)
+# radio con piloto verde y vaso en el suelo: alguien estuvo aquí
+rr = [r for r in rooms if r['kind'] == 'matriz' and r['cells'] and not r.get('dark')]
+rad = rr[len(rr) * 2 // 3]; ci, cj = rad['cells'][0]
+rx, ry = ci * C + .6, cj * C + .6
+box('Negro', rx - .14, ry - .05, 0, rx + .14, ry + .05, .16)
+box('Gris', rx - .12, ry - .051, .03, rx + .03, ry - .05, .13)
+box('Led', rx + .07, ry - .052, .1, rx + .085, ry - .05, .115)
+cyl('Plastico', rx + .35, ry + .1, 0, .1, .035, 12)
+PROPS.append(('radio', rx, ry))
+
+# Sala de sofás: espera sin nadie esperando; uno se hunde en el suelo
+zx0, zy0, zx1, zy1 = [v * C for v in ZONES['sofas'][0]]; zx1 += C; zy1 += C
+sofa(zx0 + 3.0, zy0 + 2.4, .15, k='Pana'); sofa(zx0 + 6.6, zy0 + 2.0, -.25, k='Terciopelo')
+ph('Sofa_01', zx0 + 4.4, zy0 + 5.4, math.pi + .1, hmax=.9); ph('ArmChair_01', zx0 + 8.2, zy0 + 5.0, math.pi / 2 + .35, hmax=.9)
+ph('sofa_02', zx0 + 6.9, zy0 + 6.9, 2.7, z=-.3, hmax=.6)
+coffee_table(zx0 + 4.0, zy0 + 3.4, zx0 + 5.4, zy0 + 4.2)
+floor_lamp(zx0 + .7, zy1 - .7); papers(zx0 + 5.2, zy0 + 4.2, 14, .9)
+# Almacén: estanterías de madera, palés... y una farola de calle dentro
+ax0_, ay0_, ax1_, ay1_ = [v * C for v in ZONES['almacen'][0]]; ax1_ += C; ay1_ += C
+for yy in (ay0_ + 2.0, ay0_ + 4.6):
+    for xx in (ax0_ + 1.8, ax0_ + 3.6, ax0_ + 5.4, ax0_ + 7.2): wood_shelf(xx, yy, 0)
+for (px_, py_, n_) in ((ax1_ - 2.0, ay0_ + 1.6, 4), (ax1_ - 3.6, ay0_ + 2.2, 2), (ax1_ - 2.4, ay0_ + 4.6, 3), (ax0_ + 3.0, ay1_ - 1.6, 1)):
+    a_ = rng.uniform(-.2, .2)
+    for q in range(n_): pallet(px_, py_, a_ + rng.uniform(-.05, .05), q * .145)
+    COLL.append([px_, py_, n_ * .07, 1.3, .9, n_ * .145])
+street_lamp(ax0_ + 7.0, ay1_ - 2.2, math.pi * .8, 3.3)
+papers(ax0_ + 6.0, ay1_ - 3.0, 18, 1.4)
+# Rincón de casa: parqué, alfombra, sillón y una lámpara de pie encendida
+cx0, cy0, cx1, cy1 = [v * C for v in ZONES['casa'][0]]; cx1 += C; cy1 += C
+box('Alfombra', cx0 + 2.4, cy0 + 2.6, 0, cx0 + 5.6, cy0 + 5.4, .012)
+ph('sofa_03', cx0 + 4.0, cy0 + 2.0, 0, s=.9, hmax=.9); ph('ArmChair_01', cx0 + 6.2, cy0 + 4.2, math.pi / 2 + .3, hmax=.9)
+floor_lamp(cx0 + 6.6, cy0 + 2.0); floor_lamp(cx1 - .7, cy1 - .7, on=False)
+coffee_table(cx0 + 3.3, cy0 + 3.6, cx0 + 4.7, cy0 + 4.4, .45)
+# Dormitorio a oscuras con un maniquí en la esquina
+dx0, dy0, dx1, dy1 = [v * C for v in ZONES['dormitorio'][0]]; dx1 += C; dy1 += C
+bed(dx0 + 2.2, dy1 - 1.4, math.pi * 0)
+mannequin(dx1 - .7, dy1 - .7, math.pi * 1.25)
+box('Roble', dx0 + .3, dy1 - 3.2, 0, dx0 + .8, dy1 - 2.6, .55)
+POINTS.append((dx0 + 4.0, dy0 + 4.0, 2.3, 24, (1, .85, .65)))   # algo de luz que entra
+# La galería tiene un sofá que mira a la nave
+sofa(40.0, 38.7, math.pi, z=GZ, k='TerciopeloOcre', seats=2)
+papers(46, 37.6, 6, .5)
+
+objs = finish()
+for k in ('Difusor', 'DifusorFrio', 'Panel', 'Cian', 'Salida', 'Pantalla', 'Led'):
+    for o in objs.get(k, []): o.visible_diffuse = False; o.visible_shadow = False
+
+# ----------------------------------------------------------- iluminación real
+def area(x, y, z, w, d, power, col, rot=None, name='Luz'):
+    ld = bpy.data.lights.new(name, 'AREA'); ld.shape = 'RECTANGLE'; ld.size = w; ld.size_y = d
+    ld.energy = power; ld.color = col; ld.spread = math.radians(140)
+    o = bpy.data.objects.new(name, ld); o.location = (x, y, z)
+    if rot: o.rotation_euler = rot
+    S.collection.objects.link(o); return o
+for L in LIGHTS:
+    if L['state'] == 'off': continue
+    w, d = (1.2, .6) if not L['rot'] else (.6, 1.2)
+    if L.get('sq'): w = d = .6
+    pw = (33 if L['z']<3 else 74) * (.79+.21*math.cos(.36*L['x']-.58*L['y']))
+    if L['room']=='inicio':pw*=1.24
+    col = (.86, .95, 1.0) if L['cold'] else (1.0, .933, .79)
+    if L['cold']: pw *= .7
+    if L['state'] == 'flicker': pw *= .45
+    area(L['x'], L['y'], L['z'] - .07, w, d, pw, col)
+# máquina, televisor y rejilla iluminan su entorno
+vx, vy, va = VM; f = VMF
+area(f.x + math.sin(va) * -.05, f.y + math.cos(va) * .05, 1.15, .6, 1.2, 18, (1, .92, .8), rot=(math.pi / 2, 0, va))
+tvp = Vector((TV[0], TV[1], .95)) + tdv * .3
+area(tvp.x, tvp.y, .95, .45, .34, 7, (.7, .8, 1), rot=(math.pi / 2, 0, TV[2]))
+for (x, y, z, pw, col) in POINTS:
+    ld = bpy.data.lights.new('Punto', 'POINT'); ld.energy = pw; ld.color = col; ld.shadow_soft_size = .1
+    o = bpy.data.objects.new('Punto', ld); o.location = (x, y, z); S.collection.objects.link(o)
+for (x, y) in ((34, 38), (46, 38)):
+    area(x, y, GZ - .22, .6, .6, 22, (1, .97, .72))
+    box_ = None
+area(GRATE[0], GRATE[1] - .1, .9, 1.8, 1.2, 12, (.3, .85, 1), rot=(-math.pi / 2, 0, 0))
+
+world = bpy.data.worlds.new('W'); S.world = world; world.use_nodes = True
+next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND').inputs['Color'].default_value = (0, 0, 0, 1)
+
+# ------------------------------------------------------------------- render
+S.render.engine = 'CYCLES'
+cy = S.cycles
+prefs = bpy.context.preferences.addons['cycles'].preferences
+for dev in ('OPTIX', 'CUDA'):
+    try:
+        prefs.compute_device_type = dev; prefs.get_devices()
+        if any(d.type == dev for d in prefs.devices):
+            for d in prefs.devices: d.use = d.type == dev
+            cy.device = 'GPU'; print('Dispositivo', dev); break
+    except TypeError: pass
+cy.samples = 32 if QUICK else 96
+cy.use_adaptive_sampling = True; cy.adaptive_threshold = .02
+cy.use_denoising = True
+try: cy.denoiser = 'OPENIMAGEDENOISE'
+except TypeError: pass
+cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 3; cy.transmission_bounces = 6
+cy.sample_clamp_indirect = 8
+S.render.resolution_x, S.render.resolution_y = (960, 540) if QUICK else (1600, 900)
+S.view_settings.view_transform = 'AgX'
+try: S.view_settings.look = 'AgX - Medium High Contrast'
+except TypeError: pass
+S.view_settings.exposure = -.2
+# composición: halo suave de las luminarias y viñeta
+S.use_nodes = True; ct = S.node_tree
+rl = next(n for n in ct.nodes if n.type == 'R_LAYERS'); comp = next(n for n in ct.nodes if n.type == 'COMPOSITE')
+gl = ct.nodes.new('CompositorNodeGlare'); gl.glare_type = 'FOG_GLOW'; gl.quality = 'MEDIUM'; gl.threshold = 2.0; gl.mix = -.75; gl.size = 7
+ld = ct.nodes.new('CompositorNodeLensdist'); ld.inputs['Dispersion'].default_value = .001; ld.inputs['Distortion'].default_value = -.01
+ct.links.new(rl.outputs['Image'], gl.inputs['Image']); ct.links.new(gl.outputs['Image'], ld.inputs['Image'])
+em = ct.nodes.new('CompositorNodeEllipseMask'); em.width = .95; em.height = .95
+bl = ct.nodes.new('CompositorNodeBlur'); bl.use_relative = True; bl.factor_x = bl.factor_y = .25; bl.filter_type = 'GAUSS'
+ct.links.new(em.outputs['Mask'], bl.inputs['Image'])
+vg = ct.nodes.new('CompositorNodeMixRGB'); vg.blend_type = 'MULTIPLY'; vg.inputs[0].default_value = .45
+ct.links.new(bl.outputs['Image'], vg.inputs[2])
+ct.links.new(ld.outputs['Image'], comp.inputs['Image'])  # la viñeta se hace en Unity
+
+cam_d = bpy.data.cameras.new('Ojo'); cam_d.sensor_fit = 'VERTICAL'; cam_d.angle_y = math.radians(62)
+cam_d.dof.use_dof = True; cam_d.dof.aperture_fstop = 9
+cam = bpy.data.objects.new('Ojo', cam_d); S.collection.objects.link(cam); S.camera = cam
+EYE = 1.61
+def look_at(p, t):
+    d = Vector(t) - Vector(p)
+    cam.location = p; cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+
+zc = lambda k: [v * C for v in ZONES[k][0]]
+ix0, iy0, ix1, iy1 = zc('inicio'); nx0, ny0, nx1, ny1 = zc('nave')
+VIEWS = {
+    'Inicio':   ((ix0 + 1.2, iy0 + 1.0, EYE), (ix1 + 2, iy1 + 6, 1.4)),
+    'Nave':     ((nx0 + 1.5, ny0 + 1.5, EYE), (nx1 + 1, ny1 + 1, 1.8)),
+    'Pilares':  ((nx1 + .8, ny1 + .6, EYE), (nx0 + 6, ny0 + 4, 1.2)),
+    'Silla':    ((40.6 + 2.6, 31.3 - 2.2, EYE), (40.6, 31.3, .55)),
+    'Pasillo':  ((px0 + .6, py0 + 1, EYE), (px1 + 2, py0 + 1, 1.5)),
+    'Sillas':   ((sx0 + .5, sy0 + .5, EYE + .1), (sx1 + 1.5, sy1 + 1.5, .2)),
+    'Ventana':  ((ax1 + C + 3.6, ay0 + 6.0, EYE), (ax1 + C, ay0 + 5.6, 1.4)),
+    'Archivo':  ((ax0 + .8, ay0 + .6, EYE), (ax1 + 2, ay1 + 1.5, 1.2)),
+    'Azulejo':  ((zc('azulejo')[0] + .7, zc('azulejo')[1] + 1, EYE), (zc('azulejo')[2] + 1.5, zc('azulejo')[3] + 1.5, 1.3)),
+    'Rejilla':  ((GRATE[0] - 1.2, zc('rejilla')[1] + .6, EYE), (GRATE[0], GRATE[1], .9)),
+    'Maquina':  (tuple(Vector((VMF.x, VMF.y, EYE)) + Vector((-math.sin(VM[2]), math.cos(VM[2]), 0)) * 2.4 - Vector((math.cos(VM[2]), math.sin(VM[2]), 0)) * .5), (VMF.x, VMF.y, 1.1)),
+    'Oscuro':   ((*room_center(tvr), EYE), (TV[0], TV[1], .9)),
+    'Detalle':  None,
+    'Galeria':  ((43.0, 39.3, GZ + EYE), (40.6, 31.3, .4)),
+    'Escalera': ((33.0, 28.5, EYE), (28.8, 36.2, 3.0)),
+    'Sofas':    ((zx0 + .8, zy0 + .8, EYE), (zx0 + 6.5, zy0 + 5.5, .5)),
+    'Almacen':  ((ax1_ - .8, ay0_ + .8, EYE), (ax0_ + 5.5, ay1_ - 2.5, 1.4)),
+    'Casa':     ((cx1 - .8, cy1 - .8, EYE), (cx0 + 4, cy0 + 2.6, .6)),
+    'Dormitorio': ((dx0 + .9, dy0 + .9, EYE), (dx1 - .7, dy1 - .7, 1.3)),
+}
+ARCH = [e for e, t in edges.items() if t == 'arch' and not any(rooms[q].get('dark') for q in ends(e) if q >= 0)]
+ae = ARCH[len(ARCH) // 2]; o_, i_, j_ = ae
+if o_ == 'v': VIEWS['Arco'] = ((i_ * C - 3.5, j_ * C + 1.3, EYE), (i_ * C + 2, j_ * C + 1, 1.6))
+else: VIEWS['Arco'] = ((i_ * C + 1.3, j_ * C - 3.5, EYE), (i_ * C + 1, j_ * C + 2, 1.6))
+HALF = [e for e, t in edges.items() if t == 'half' and not rooms[ends(e)[0]].get('dark')]
+he = HALF[0]; o_, i_, j_ = he
+if o_ == 'v': VIEWS['Tabique'] = ((i_ * C - 3.0, j_ * C - 1.5, EYE), (i_ * C, j_ * C + 1, .8))
+else: VIEWS['Tabique'] = ((i_ * C - 1.5, j_ * C - 3.0, EYE), (i_ * C + 1, j_ * C, .8))
+# detalle: enchufe y zócalo en la moqueta, buscado en la nave
+ok = [q for q in OUTLETS if q[4] == 'inicio'] or [q for q in OUTLETS if q[4] == 'matriz']
+o_, x_, s_, side_, k_ = ok[0]
+if o_ == 'v': P = Vector((x_, s_, .33)); N = Vector((side_, 0, 0)); Tg = Vector((0, 1, 0))
+else: P = Vector((s_, x_, .33)); N = Vector((0, side_, 0)); Tg = Vector((1, 0, 0))
+VIEWS['Detalle'] = (tuple(P + N * .75 + Tg * .35 + Vector((0, 0, .3))), tuple(P - Vector((0, 0, .08))))
+
+VIEWS['Fuente']=((fx + 1.25, fy - .55, 1.45), (fx, fy, 1.0))
+VIEWS['Grifos']=((fx+.59,fy-.13,.84),(fx+.1,fy,.77))
+VIEWS['Maniqui']=((dx1-2.03,dy1-2.32,1.46),(dx1-.7,dy1-.7,.98))
+VIEWS['Detalle']=(tuple(P+N*.245+Tg*.074+Vector((0,0,.044))),tuple(P))
+for ii,(ff,h,r) in enumerate(ARCHES[:5]):
+    VIEWS['Curva'+str(ii)]=(tuple(ff@Vector((.35,-2.36,1.54))),tuple(ff@Vector((0,.1,1.48))))
+for ii,(xx,yy,zz,ang) in enumerate(LEAVES[:5]):
+    ff=frame(xx,yy,0,math.radians(ang))
+    VIEWS['Pomo'+str(ii)]=(tuple(ff@Vector((.63,.37,1.05))),tuple(ff@Vector((.439,0,.939))))
+look_at(*VIEWS['Nave'])
+layout = dict(cell=C, size=[W * C, H * C], spawn=[ix0 + 1.2, iy0 + 1.0, 0],
+              rooms=[dict(kind=r['kind'], h=r['h'], floor=r['floor'], wall=r['wall'], dark=r.get('dark', False),
+                          cells=r['cells']) for r in rooms if r['cells']],
+              lights=LIGHTS, colliders=COLL, views={k: v for k, v in VIEWS.items()})
+(HERE / 'layout.json').write_text(json.dumps(layout, default=list))
+bpy.ops.wm.save_as_mainfile(filepath=str(HERE / 'Backrooms.blend'))
+
+# ------------------------------------------------------------ exportar a Unity
+UNITY = HERE / 'Intercambio'
+def export_unity():
+    UT = UNITY / 'Texturas'; UT.mkdir(parents=True, exist_ok=True)
+    done = {}
+    def px(im):
+        a = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(a)
+        return a.reshape(im.size[1], im.size[0], 4)
+    def write_png(name, arr):
+        h_, w_ = arr.shape[:2]; im = bpy.data.images.new(name, w_, h_, alpha=True, float_buffer=False)
+        im.colorspace_settings.name = 'Non-Color'; im.pixels.foreach_set(np.ascontiguousarray(arr, np.float32).ravel())
+        im.filepath_raw = str(UT / name); im.file_format = 'PNG'; im.save(); bpy.data.images.remove(im)
+        return name
+    def copy(im):
+        """Copia la imagen a Assets; las EXR se pasan a PNG de 8 bits."""
+        if im.name in done: return done[im.name]
+        src = Path(bpy.path.abspath(im.filepath)) if im.filepath else None
+        if src and src.exists() and src.suffix.lower() in ('.png', '.jpg', '.jpeg'):
+            dst = UT / src.name
+            if not dst.exists() or dst.read_bytes()!=src.read_bytes(): dst.write_bytes(src.read_bytes())
+            done[im.name] = src.name
+        else:
+            a = px(im); a[..., 3] = 1; done[im.name] = write_png(Path(im.name).stem + '.png', np.clip(a, 0, 1))
+        return done[im.name]
+    def upstream(sock):
+        """Primera imagen conectada aguas arriba de una entrada."""
+        if not sock.is_linked: return None
+        stack = [sock.links[0].from_node]; seen = set()
+        while stack:
+            n = stack.pop()
+            if n in seen: continue
+            seen.add(n)
+            if n.type == 'TEX_IMAGE' and n.image: return n
+            for i in n.inputs:
+                if i.is_linked and i.type != 'VECTOR': stack.append(i.links[0].from_node)
+        return None
+    mats = {}
+    used = {ms.material for o in S.objects if o.type == 'MESH' for ms in o.material_slots if ms.material}
+    for m in used:
+        p = principled(m.node_tree); rec = dict(name=m.name)
+        bc = p.inputs['Base Color']; rec['color'] = list(bc.default_value)[:3]
+        rec['rough'] = p.inputs['Roughness'].default_value; rec['metal'] = p.inputs['Metallic'].default_value
+        rec['tile'] = 1 / m.get('tile', 1.0)
+        bi = upstream(bc)
+        if bi: rec['base'] = copy(bi.image); rec['color'] = [1, 1, 1]
+        ri = upstream(p.inputs['Roughness']); mi = upstream(p.inputs['Metallic'])
+        if ri or mi:
+            r = px(ri.image)[..., 0] * m.get('rough_mul', 1.0) if ri else np.full((8, 8), rec['rough'], np.float32)
+            mt = px(mi.image)[..., 0] if mi else np.full(r.shape, rec['metal'], np.float32)
+            if mt.shape != r.shape: mt = np.full(r.shape, float(mt.mean()), np.float32)
+            out = np.zeros(r.shape + (4,), np.float32); out[..., 0] = mt; out[..., 3] = 1 - np.clip(r, 0, 1)
+            rec['ms'] = write_png(m.name + '_MS.png', out)
+        nsock = p.inputs['Normal']
+        if nsock.is_linked:
+            nn = nsock.links[0].from_node
+            img = upstream(nn.inputs['Color']) if nn.type == 'NORMAL_MAP' else (upstream(nn.inputs['Height']) if nn.type == 'BUMP' else None)
+            if img: rec['normal' if nn.type == 'NORMAL_MAP' else 'height'] = copy(img.image)
+            if nn.type == 'BUMP': rec['bump'] = nn.inputs['Strength'].default_value
+        if 'pbr' in m:
+            fd = PHD / 'Texturas' / f"{m['pbr']}_diff.jpg"; (UT / fd.name).write_bytes(fd.read_bytes()); rec['base'] = fd.name
+            f = PHD / 'Texturas' / f"{m['pbr']}_ao.jpg"
+            if f.exists():
+                (UT / f.name).write_bytes(f.read_bytes()); rec['ao'] = f.name
+        if m.name=='Moqueta':rec['base']=copy(bpy.data.images['Bucle'])
+        es = p.inputs['Emission Strength'].default_value
+        if es > 0 and not p.inputs['Emission Strength'].is_linked or m.name in ('Difusor', 'DifusorFrio'):
+            rec['emission'] = [c * (es if es else 4.3) for c in list(p.inputs['Emission Color'].default_value)[:3]]
+            if max(rec['emission']) < .01: del rec['emission']
+        if p.inputs['Transmission Weight'].default_value > .5: rec['transparent'] = .18 if m.name != 'AguaReal' else .3
+        ai = upstream(p.inputs['Alpha'])
+        if ai: rec['cutout'] = copy(ai.image)
+        mats[m.name] = rec
+    # geometría: un único FBX con todo el nivel y sus muebles
+    for o in S.objects: o.select_set(o.type == 'MESH' and not o.hide_render)
+    bpy.ops.export_scene.fbx(filepath=str(UNITY / 'Backrooms14.fbx'), use_selection=True, object_types={'MESH'},
+                             use_mesh_modifiers=True, mesh_smooth_type='FACE', use_tspace=False, path_mode='STRIP',
+                             axis_forward='-Z', axis_up='Y', apply_scale_options='FBX_SCALE_ALL', bake_space_transform=True,
+                             add_leaf_bones=False, use_custom_props=False, colors_type='NONE')
+    lights = []
+    for o in S.objects:
+        if o.type != 'LIGHT': continue
+        ld = o.data; R = o.matrix_world.to_3x3().normalized()
+        lights.append(dict(type=ld.type, pos=list(o.matrix_world.translation), dir=list(R @ Vector((0, 0, -1))), up=list(R @ Vector((0, 1, 0))),
+                           size=[getattr(ld, 'size', .1), getattr(ld, 'size_y', getattr(ld, 'size', .1))], energy=ld.energy, color=list(ld.color)))
+    nivel = dict(leaves=LEAVES,spawn=[ix0 + 1.2, iy0 + 1.0, 0], lights=lights, colliders=COLL, materials=list(mats.values()),
+                 props=[list(p_) for p_ in PROPS] + [['maquina', VMF.x, VMF.y], ['tele', TV[0], TV[1]], ['rejilla', GRATE[0], GRATE[1]]], ceiling=LIGHTS, rooms=[dict(kind=r['kind'], h=r['h'], floor=r['floor'], dark=r.get('dark', False), cells=r['cells']) for r in rooms if r['cells']])
+    (UNITY / 'Nivel14.json').write_text(json.dumps(nivel, default=list))
+    (UNITY / 'Audio').mkdir(exist_ok=True)
+    for w in (HERE / 'Audio').glob('*.wav'): (UNITY / 'Audio' / w.name).write_bytes(w.read_bytes())
+    print('Exportado a Unity:', len(mats), 'materiales,', len(lights), 'luces,', len(COLL), 'colisiones')
+
+
+# planta cenital (sin techos) para revisión
+def planta():
+    for k in ('Techo', 'Marco', 'Difusor', 'DifusorFrio', 'Apagado', 'Mancha', 'Negro'):
+        for o in objs.get(k, []): o.hide_render = True
+    cam_d.type = 'ORTHO'; cam_d.ortho_scale = W * C * 1.02; cam_d.sensor_fit = 'HORIZONTAL'
+    cam.location = (W * C / 2, H * C / 2, 40); cam.rotation_euler = (0, 0, 0)
+    sun = bpy.data.lights.new('Sol', 'SUN'); sun.energy = 2.5; so = bpy.data.objects.new('Sol', sun)
+    so.rotation_euler = (math.radians(30), math.radians(15), 0); S.collection.objects.link(so)
+    S.render.resolution_x, S.render.resolution_y = 1600, round(1600 * H / W)
+    S.render.filepath = str(OUT / 'Planta.png'); bpy.ops.render.render(write_still=True)
+
+VIEWS.update({
+    'Fuente':     ((fx + 1.25, fy - .55, 1.45), (fx, fy, 1.0)),
+    'Peldanos':   ((31.6, 31.9, 1.35), (29.3, 34.2, 1.1)),
+    'Barandilla': ((36.5, 37.3, GZ + 1.45), (32.5, 36.05, GZ + .6)),
+    'SofaPana':   ((zx0 + 2.7, zy0 + 4.3, 1.15), (zx0 + 3.0, zy0 + 2.4, .5)),
+    'SofaVelvet': ((zx0 + 6.0, zy0 + 3.9, 1.2), (zx0 + 6.6, zy0 + 2.0, .5)),
+    'Hundido':    ((zx0 + 5.0, zy0 + 4.6, 1.3), (zx0 + 6.9, zy0 + 6.9, .2)),
+    'Cama':       ((dx0 + 3.9, dy1 - 3.2, 1.5), (dx0 + 2.2, dy1 - 1.4, .45)),
+})
+want = [a for a in ARGS if a in VIEWS or a == 'Planta']
+for k in want:
+    if k == 'Planta': continue
+    look_at(*VIEWS[k]); cam_d.dof.focus_distance = (Vector(VIEWS[k][1]) - Vector(VIEWS[k][0])).length
+    S.render.filepath = str(OUT / (k + '.png'))
+    bpy.ops.render.render(write_still=True); print('Vista', k)
+if 'Planta' in want: planta()
+if 'unity' in ARGS: export_unity()
