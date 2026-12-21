@@ -309,6 +309,19 @@ public static class Backrooms13
         Debug.Log("Backrooms13: escena montada, " + all.Length + " mallas, " + tris + " triángulos, " + c + " colisiones");
     }
 
+    [MenuItem("Cartografo/Backrooms 13/4 Compilar Windows")]
+    public static void Compilar()
+    {
+        System.IO.Directory.CreateDirectory("Build/Backrooms13");
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;
+        PlayerSettings.bundleVersion = "0.13.0";
+        var r = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Backrooms13.unity" }, "Build/Backrooms13/Cartografo.exe",
+            BuildTarget.StandaloneWindows64, BuildOptions.None);
+        Debug.Log("Backrooms13: compilación " + r.summary.result + ", " + r.summary.totalErrors + " errores, " + (r.summary.totalSize / 1048576) + " MB");
+        if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception(r.summary.result.ToString());
+    }
+
     [MenuItem("Cartografo/Backrooms 13/3 Hornear luz")]
     public static void Hornear()
     {
