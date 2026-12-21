@@ -1,0 +1,175 @@
+{
+  "nivel": "Nivel0",
+  "nota": "Coordenadas en metros del plano de Blender/Revision15/layout.json: x, y en planta y z en altura. En Unity son (x, z, y). zona = [x0, y0, x1, y1]. postura: -1 cualquiera, 0 de pie, 1 agachado, 2 tumbado. linterna: -1 da igual, 0 apagada, 1 encendida.",
+  "misiones": [
+    {
+      "id": "N0-01", "titulo": "Primer reconocimiento", "dificultad": "Facil", "tipo": "Reconocimiento",
+      "briefing": "La cámara de la entrada registró un espacio mucho más alto que el resto. Confirma que existe y vuelve.",
+      "volverAlInicio": true,
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Encontrar la sala de techo alto", "zona": [28, 20, 52, 40] }
+      ]
+    },
+    {
+      "id": "N0-02", "titulo": "Agua donde no debería", "dificultad": "Facil", "tipo": "Evidencia",
+      "briefing": "Un micrófono captó agua corriendo en la sala grande. No hay tuberías en los planos. Míralo de cerca.",
+      "pasos": [
+        { "tipo": "Observar", "texto": "Documentar la fuente", "punto": [28.35, 31.0, 0.9], "distancia": 3.0, "segundos": 3 }
+      ]
+    },
+    {
+      "id": "N0-03", "titulo": "Algo en el suelo", "dificultad": "Facil", "tipo": "Evidencia",
+      "briefing": "En la grabación de la entrada hay un detalle a ras de suelo que nadie supo identificar. Agáchate y míralo.",
+      "pasos": [
+        { "tipo": "Observar", "texto": "Examinar el detalle del suelo de la entrada", "punto": [39.9, 6.9, 0.33], "distancia": 1.6, "segundos": 3, "postura": 1 }
+      ]
+    },
+    {
+      "id": "N0-04", "titulo": "La radio encendida", "dificultad": "Facil", "tipo": "Sonido",
+      "briefing": "Al este de la entrada alguien dejó una radio. Quédate a su lado el tiempo suficiente para registrar lo que emite.",
+      "pasos": [
+        { "tipo": "Cerca", "texto": "Grabar la radio", "punto": [54.6, 14.6, 0.8], "radio": 2.5, "segundos": 15 }
+      ]
+    },
+    {
+      "id": "N0-05", "titulo": "Demasiadas sillas", "dificultad": "Facil", "tipo": "Evidencia",
+      "briefing": "Un explorador habló de una habitación llena de sillas, todas del mismo modelo. Encuéntrala y documéntala.",
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Encontrar la sala de las sillas", "zona": [56, 4, 66, 12] },
+        { "tipo": "Observar", "texto": "Documentar las sillas", "punto": [61.0, 8.0, 0.45], "distancia": 7.0, "segundos": 3 }
+      ]
+    },
+    {
+      "id": "N0-06", "titulo": "Las dos caras del cristal", "dificultad": "Media", "tipo": "Cartografia",
+      "briefing": "Hay una ventana interior que deja ver estanterías. Desde ese lado no se llega. Mira por ella y luego busca el modo de mirarla desde dentro.",
+      "pasos": [
+        { "tipo": "Observar", "texto": "Mirar por la ventana del archivo desde fuera", "zona": [18.2, 26, 25, 34], "punto": [18.0, 29.6, 1.4], "distancia": 5.0, "segundos": 3 },
+        { "tipo": "Observar", "texto": "Mirar la misma ventana desde dentro del archivo", "zona": [8, 24, 17.8, 32], "punto": [18.0, 29.6, 1.4], "distancia": 8.0, "segundos": 3 }
+      ]
+    },
+    {
+      "id": "N0-07", "titulo": "Sin señal", "dificultad": "Media", "tipo": "Evidencia",
+      "briefing": "En la zona sin luz del suroeste brilla un televisor. Acércate con la linterna y documenta la pantalla.",
+      "pasos": [
+        { "tipo": "Observar", "texto": "Documentar el televisor", "punto": [13.0, 7.45, 0.8], "distancia": 2.6, "segundos": 4, "linterna": 1 }
+      ]
+    },
+    {
+      "id": "N0-08", "titulo": "Vista desde arriba", "dificultad": "Media", "tipo": "Cartografia",
+      "briefing": "Hay una silla sola en medio de la sala grande. Queremos una vista suya desde arriba.",
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Subir a la galería", "zona": [28, 20, 52, 42], "alturaMin": 2.1 },
+        { "tipo": "Observar", "texto": "Documentar la silla desde la galería", "punto": [40.6, 31.3, 0.55], "distancia": 14.0, "segundos": 4, "alturaMin": 2.1 }
+      ]
+    },
+    {
+      "id": "N0-09", "titulo": "Puertas que no van a ninguna parte", "dificultad": "Media", "tipo": "Cartografia",
+      "briefing": "Los planos no recogen ninguna puerta en este nivel. Abre al menos tres distintas para confirmar que existen.",
+      "pasos": [
+        { "tipo": "Puertas", "texto": "Abrir tres puertas distintas", "cantidad": 3 }
+      ]
+    },
+    {
+      "id": "N0-10", "titulo": "La máquina", "dificultad": "Media", "tipo": "Sonido",
+      "briefing": "Al norte de la sala grande hay una máquina que nadie supo apagar. Quédate quieto a su lado y registra su ciclo.",
+      "pasos": [
+        { "tipo": "Observar", "texto": "Localizar la máquina", "punto": [35.0, 45.02, 1.1], "distancia": 4.0, "segundos": 2 },
+        { "tipo": "Cerca", "texto": "Registrar el ciclo sin moverse", "punto": [35.0, 45.02, 1.1], "radio": 3.0, "segundos": 20, "quieto": true }
+      ]
+    },
+    {
+      "id": "N0-11", "titulo": "El pasillo largo", "dificultad": "Media", "tipo": "Recorrido",
+      "briefing": "Un pasillo cruza el nivel de lado a lado. Recórrelo entero, de un extremo al otro, a paso normal.",
+      "sinCorrer": true,
+      "pasos": [
+        { "tipo": "Cerca", "texto": "Llegar a un extremo del pasillo", "punto": [6.0, 47.0, 0], "radio": 3.0 },
+        { "tipo": "Cerca", "texto": "Llegar al otro extremo sin correr", "punto": [58.0, 47.0, 0], "radio": 3.0 }
+      ]
+    },
+    {
+      "id": "N0-12", "titulo": "Inventario del almacén", "dificultad": "Media", "tipo": "Evidencia",
+      "briefing": "Al oeste hay un almacén de techo alto. Documenta las estanterías y la puerta doble.",
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Encontrar el almacén", "zona": [0, 34, 14, 44] },
+        { "tipo": "Observar", "texto": "Documentar las estanterías", "punto": [7.7, 36.57, 1.02], "distancia": 4.0, "segundos": 3 },
+        { "tipo": "Observar", "texto": "Documentar la puerta doble", "punto": [3.8, 37.28, 1.0], "distancia": 4.0, "segundos": 3 }
+      ]
+    },
+    {
+      "id": "N0-13", "titulo": "Lo que se oye", "dificultad": "Dificil", "tipo": "Sonido",
+      "briefing": "A veces se oye algo a lo lejos. Cuando ocurra, intenta llegar al sitio de donde venía.",
+      "pasos": [
+        { "tipo": "Suceso", "texto": "Llegar al origen de un sonido lejano", "radio": 8.0 }
+      ]
+    },
+    {
+      "id": "N0-14", "titulo": "Una casa dentro", "dificultad": "Dificil", "tipo": "Evidencia",
+      "briefing": "Alguien vio parquet y papel de rayas detrás de la sala grande, como el salón de una casa. Documéntalo y vuelve caminando.",
+      "sinCorrer": true, "volverAlInicio": true,
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Encontrar la casa", "zona": [52, 24, 60, 32] },
+        { "tipo": "Observar", "texto": "Documentar el salón", "punto": [56.0, 26.6, 0.6], "distancia": 5.0, "segundos": 4 }
+      ]
+    },
+    {
+      "id": "N0-15", "titulo": "El maniquí", "dificultad": "Dificil", "tipo": "Evidencia",
+      "briefing": "En un dormitorio a oscuras hay una figura. Documéntala de cerca y sin encender la linterna.",
+      "sinLinterna": true,
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Entrar en el dormitorio oscuro", "zona": [18, 4, 26, 12] },
+        { "tipo": "Observar", "texto": "Documentar la figura sin luz", "punto": [25.3, 11.3, 0.98], "distancia": 2.2, "segundos": 6, "linterna": 0 }
+      ]
+    },
+    {
+      "id": "N0-16", "titulo": "Al otro lado de la rejilla", "dificultad": "Dificil", "tipo": "Sonido",
+      "briefing": "Tras la sala de azulejos hay una rejilla a ras de suelo. Túmbate junto a ella y escucha.",
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Encontrar la sala de azulejos", "zona": [62, 42, 72, 48] },
+        { "tipo": "Cerca", "texto": "Escuchar tumbado junto a la rejilla", "punto": [69.0, 55.88, 0.3], "radio": 1.8, "segundos": 10, "postura": 2, "quieto": true }
+      ]
+    },
+    {
+      "id": "N0-17", "titulo": "A ciegas", "dificultad": "Dificil", "tipo": "Recorrido",
+      "briefing": "La esquina suroeste está sin luz. Crúzala hasta el televisor sin usar la linterna.",
+      "sinLinterna": true,
+      "pasos": [
+        { "tipo": "Cerca", "texto": "Entrar por la parte oscura", "punto": [9.0, 4.0, 0], "radio": 2.5 },
+        { "tipo": "Cerca", "texto": "Llegar al televisor sin luz", "punto": [13.0, 7.45, 0], "radio": 2.0 }
+      ]
+    },
+    {
+      "id": "N0-18", "titulo": "Escuchar la sala", "dificultad": "Dificil", "tipo": "Sonido",
+      "briefing": "Necesitamos un registro largo de la sala grande sin ruido del explorador. Agáchate, apaga la luz y no te muevas.",
+      "pasos": [
+        { "tipo": "Permanecer", "texto": "Registrar la sala grande agachado y quieto", "zona": [28, 20, 52, 40], "alturaMax": 1.0, "segundos": 45, "postura": 1, "quieto": true, "linterna": 0 }
+      ]
+    },
+    {
+      "id": "N0-19", "titulo": "Cartografía del nivel", "dificultad": "Dificil", "tipo": "Cartografia",
+      "briefing": "Confirma con tus propios pasos las salas que describen otros exploradores, en el orden que quieras, y vuelve.",
+      "volverAlInicio": true,
+      "pasos": [
+        { "tipo": "Visitar", "texto": "Visitar seis salas descritas",
+          "zonas": [
+            { "nombre": "sala grande", "zona": [28, 20, 52, 40] },
+            { "nombre": "archivo", "zona": [8, 24, 18, 32] },
+            { "nombre": "almacén", "zona": [0, 34, 14, 44] },
+            { "nombre": "sofás", "zona": [40, 8, 50, 16] },
+            { "nombre": "sillas", "zona": [56, 4, 66, 12] },
+            { "nombre": "azulejos", "zona": [62, 42, 72, 48] }
+          ] }
+      ]
+    },
+    {
+      "id": "N0-20", "titulo": "El arco del este", "dificultad": "Dificil", "tipo": "Recorrido",
+      "briefing": "Hay un arco al final del pasillo largo que da a una zona de azulejos y una rejilla. Haz la ruta completa sin correr y regresa a la entrada.",
+      "sinCorrer": true, "volverAlInicio": true,
+      "pasos": [
+        { "tipo": "Llegar", "texto": "Entrar en el pasillo largo", "zona": [4, 46, 60, 48] },
+        { "tipo": "Observar", "texto": "Mirar a través del arco", "punto": [60.0, 45.0, 1.6], "distancia": 7.0, "segundos": 2 },
+        { "tipo": "Llegar", "texto": "Cruzar a los azulejos", "zona": [62, 42, 72, 48] },
+        { "tipo": "Llegar", "texto": "Llegar a la rejilla", "zona": [66, 48, 72, 56] }
+      ]
+    }
+  ]
+}

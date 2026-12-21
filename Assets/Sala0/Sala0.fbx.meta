@@ -1,0 +1,435 @@
+fileFormatVersion: 2
+guid: 73dcb85c5ba7d804db92202c78df24c6
+ModelImporter:
+  serializedVersion: 24200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Alfombra
+    second: {fileID: 2100000, guid: d5bc75a35c8949241a3de64639848d81, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cable
+    second: {fileID: 2100000, guid: edfba23efb42a394286841e003957cae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Equipo
+    second: {fileID: 2100000, guid: 281dabfaebd923e4990a5cbce3279b56, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: FrenteEquipo
+    second: {fileID: 2100000, guid: 28d77f1999f99944eb2457557a4c0a65, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hierro
+    second: {fileID: 2100000, guid: 3d500ce2c6032c1478c853202e3ce68e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hormigon
+    second: {fileID: 2100000, guid: ac4fc0b745a7ecc4bb4b5caf580cf46f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Junta
+    second: {fileID: 2100000, guid: a686c1cb5801e5e41bda574457efffe1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ladrillo
+    second: {fileID: 2100000, guid: 6739d42287080ed4790b67547b854b5c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MetalOscuro
+    second: {fileID: 2100000, guid: 807d2364999124a44a91bad22990a513, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PanelPintado
+    second: {fileID: 2100000, guid: c984333f6b24896428483989789a0c0c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PanelPintado2
+    second: {fileID: 2100000, guid: b285a3b6f8189e744865e06b1d520dc6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pantalla
+    second: {fileID: 2100000, guid: accaea61b474fa743828abd7a0bfb1b7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ParedAmarilla
+    second: {fileID: 2100000, guid: dec13d3525fd32a41afcdbfc4587a644, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Remache
+    second: {fileID: 2100000, guid: 84785a2b1eb711d44baa597a8c6cb6fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TableroCarcasa
+    second: {fileID: 2100000, guid: d33557cfdfba1ec4c9c7b11bd8f38dfc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TableroPantalla
+    second: {fileID: 2100000, guid: 001d596a278f6bf488bb304da06f8738, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TableroPie
+    second: {fileID: 2100000, guid: 9eca61fd22562ca459607dd8d0476eee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TechoHormigon
+    second: {fileID: 2100000, guid: 4ab9b01990c504d43a5d7851fcd5f0fe, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: VentanaAzul
+    second: {fileID: 2100000, guid: bdb029ec68c43274bb81e9ca56f30bb0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boombox
+    second: {fileID: 2100000, guid: fb558ea15cc4ee04aa6c5be889b6ca63, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boombox_speakers
+    second: {fileID: 2100000, guid: 3892f28b317ea5f42864d5c5b7f8197a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: cardboard_box_01
+    second: {fileID: 2100000, guid: ccdcfabeb519ecd409dd6ac046a6352a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: cardboard_box_01.001
+    second: {fileID: 2100000, guid: 0bedca79307fe0c44acec49de95bedc2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: classic_laptop
+    second: {fileID: 2100000, guid: 8f7a73c4f8b03aa42a618793341b389a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: classic_laptop_screen
+    second: {fileID: 2100000, guid: e18a4dbff47e15d4887985a2918a4da0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: coffee_table_round_01
+    second: {fileID: 2100000, guid: 9a39bf942c9eefb489600fe8e679eb11, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: desk_lamp_arm_01
+    second: {fileID: 2100000, guid: 1bcd61be4b9f0514da11b76beed556d2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: desk_lamp_arm_01_light
+    second: {fileID: 2100000, guid: 1eccede83d452ad4fa5e33045a7aa821, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp
+    second: {fileID: 2100000, guid: 48f75e02ccbe6f44784633045318ab62, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp.001
+    second: {fileID: 2100000, guid: 3bbbd3f943e70744da1c1fd9a5df0d7a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp.002
+    second: {fileID: 2100000, guid: 6c00aa8939589a94e82755879c49081a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp.003
+    second: {fileID: 2100000, guid: 4616b9389b5203a438bb75bed06029cf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp_glass
+    second: {fileID: 2100000, guid: 1bdbaa388877a884292a65ca3ac41a2e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp_glass.001
+    second: {fileID: 2100000, guid: e1e09b6248bab344ab8a8adcb60e6eaf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp_glass.002
+    second: {fileID: 2100000, guid: 9a9c0ad16884a004f80288114df1d909, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: hanging_industrial_lamp_glass.003
+    second: {fileID: 2100000, guid: 2396781d3b61ffb4f943f41497b9b8c2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp
+    second: {fileID: 2100000, guid: 688faad3226530b438900ebcc9d33013, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp.001
+    second: {fileID: 2100000, guid: 6f5f0bb47e9bba646aae09ba3a69d671, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp.002
+    second: {fileID: 2100000, guid: ac08a344b2b76354bae04f1c3b850f3a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp.003
+    second: {fileID: 2100000, guid: 1fa17eb4c962c324984cf5d6f2b7e1a7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp_glass
+    second: {fileID: 2100000, guid: ec9c0c9fc247ae5458410de2857c2df6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp_glass.001
+    second: {fileID: 2100000, guid: fc8c6a282b3ec2b4887c2645d495484e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp_glass.002
+    second: {fileID: 2100000, guid: 4fc93620e4b5004459e6c0892a4b563d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: industrial_wall_lamp_glass.003
+    second: {fileID: 2100000, guid: e16ac8db0d62e954aac7557acb98aa30, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: korean_fire_extinguisher_01_body
+    second: {fileID: 2100000, guid: 4b32fb9554779304a914a1819f7ad172, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: korean_fire_extinguisher_01_glass
+    second: {fileID: 2100000, guid: 4931d73455af19541a445e57d466c3c2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: korean_fire_extinguisher_01_paper
+    second: {fileID: 2100000, guid: 3cd589493215f6b46b2b7e7cfb326297, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: medical_box
+    second: {fileID: 2100000, guid: 298b0c70fa0f5da41a3adce336549870, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: metal_jerrycan
+    second: {fileID: 2100000, guid: 67ddabe6b49d377418c5a1222af1e922, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: metal_office_desk
+    second: {fileID: 2100000, guid: f88a99aaf344b634aa5fcbb68cd36f4d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: metal_toolbox
+    second: {fileID: 2100000, guid: fabdaa69fd6191e4fb5744c469d22772, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: mid_century_lounge_chair
+    second: {fileID: 2100000, guid: 3caae707ddd78ef4d9dc3bcec58cbdf9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modified_thermos
+    second: {fileID: 2100000, guid: b9350fbd891dfd8449449abfc95b8d33, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: plastic_crate_02
+    second: {fileID: 2100000, guid: 1cd49289bdb31654286941162c890d75, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: plastic_crate_02.001
+    second: {fileID: 2100000, guid: d6ca7048e83f5a24d9b600c86c71684b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: potted_plant_01_leaves
+    second: {fileID: 2100000, guid: 07390b9cba8c8f14d9fecbe627e1603c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: potted_plant_01_pot
+    second: {fileID: 2100000, guid: 970bbce45105c0747a859d0ba65e4448, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: potted_plant_02_leaves
+    second: {fileID: 2100000, guid: ac89eb53e0f2b2f4db9a44e684fe8188, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: potted_plant_02_leaves.001
+    second: {fileID: 2100000, guid: 5376ec4237a5663408d37455bb0f88e3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: potted_plant_02_pot
+    second: {fileID: 2100000, guid: f5e10b55204eb2c48ae79f13b4e91a06, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: potted_plant_02_pot.001
+    second: {fileID: 2100000, guid: 73faeb7ee6fcbe942aeee43ace5e9202, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sofa_02
+    second: {fileID: 2100000, guid: a52fadb98e5086148a00ad01484ec825, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: steel_frame_shelves_01
+    second: {fileID: 2100000, guid: 46f97990ab58e754fabcf101b08607e2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: vintage_telephone_wall_clock
+    second: {fileID: 2100000, guid: 5719f745d3c811c429b4ad7f44e26309, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: vintage_telephone_wall_clock_glass
+    second: {fileID: 2100000, guid: 292107d11ec0ee94f99ba07b839c5a72, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 1
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 0
+    importLights: 0
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 1
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 0
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 0
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -30,11 +30,172 @@ public class Explorador15 : MonoBehaviour
     public Vector3[] origenes, objetivos;
     CharacterController body;
     Camera eyes;
+    // Estamina: pensada para explorar. Correr dura ~18 s seguidos y se recupera
+    // en ~8 s al andar (~5 s parado). Si se vacía, hay que recuperar el 25 % para volver a correr.
+    const float DrenajeCorrer=1f/18f, RecuperaAndando=1f/8f, RecuperaParado=1f/5f, UmbralCansado=.25f;
+    float estamina=1, mostrar;
+    // Posturas: 0 de pie, 1 agachado (C), 2 tumbado (Z). Altura de la cápsula, ojos y velocidad.
+    static readonly float[] Alturas={1.8f,1.15f,.6f}, Ojos={1.61f,.98f,.4f}, Velocidades={2.72f,1.45f,.65f};
+    int postura;
+    bool corriendo;
+    // Estado que lee el sonido del Nivel 0.
+    public int PosturaActual=>postura;
+    public bool Corriendo=>corriendo;
+    public bool Cansado=>cansado;
+    public bool EnPausa=>paused;
+    public bool EnPrueba=>prueba;
+    public float Estamina=>estamina;
+    public float NivelAmbiente=>aire?aire.volume/.026f:1;
+    float ojos=1.61f;
+    bool CabeDePie(int nueva){
+        float subir=Alturas[nueva]-body.height;
+        if(subir<=0)return true;
+        float r=body.radius*.94f;
+        var desde=transform.position+Vector3.up*(body.height-body.radius);
+        return !Physics.SphereCast(desde,r,Vector3.up,out _,subir+.02f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    }
+    bool Postura(int nueva){
+        if(nueva==postura)return true;
+        if(!CabeDePie(nueva))return false;
+        postura=nueva;
+        body.height=Alturas[nueva];
+        body.center=new Vector3(0,Alturas[nueva]*.5f,0);
+        body.stepOffset=Mathf.Min(.32f,Alturas[nueva]*.45f);
+        return true;
+    }
+    bool cansado;
     float tilt, drop, cycle, sway, sens=1.8f;
     bool prueba;
     bool paused, bob = true;
     Vector3 start; Quaternion startRot;
 
+    Equipo15 equipo;
+    System.Collections.IEnumerator ProbarEquipo()
+    {
+        prueba=true;
+        bool ok=true;
+        float inicio=Time.realtimeSinceStartup;
+        bool video=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-videoEquipo")>=0;
+        for(int i=0;i<120;i++){
+            if(i==16||i==80)equipo.Alternar();
+            eyes.transform.localRotation=Quaternion.Euler(82*(1-Mathf.SmoothStep(0,1,(i-26)/14f)+Mathf.SmoothStep(0,1,(i-79)/14f)),0,0);
+            if(equipo.Actualizar(1f/24,0,Vector3.zero,linterna.enabled))Alternar();
+            if(video||i==4||i==25||i==31||i==74||i==115){
+                if(i<34||i>38&&i<82||i>86)ok &= linterna.enabled==(i>=35&&i<84);
+                var rt=RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+                var anterior=RenderTexture.active;
+                eyes.targetTexture=rt;
+                eyes.Render();
+                RenderTexture.active=rt;
+                var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);
+                tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();
+                RenderTexture.active=anterior;eyes.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
+                System.IO.File.WriteAllBytes(Application.dataPath+"/Equipo"+i+".png",tex.EncodeToPNG());
+                Destroy(tex);
+            }
+            yield return null;
+        }
+        Debug.Log("EQUIPO15 segundos "+(Time.realtimeSinceStartup-inicio));
+        Debug.Log("EQUIPO15 verificado "+ok+" colliders "+GetComponentsInChildren<Collider>().Length);
+        Application.Quit(ok?0:1);
+    }
+
+    System.Collections.IEnumerator ProbarMarcha(){
+        prueba=true;
+        const float dt=1f/24;
+        float libre=0,metros=0;
+        Quaternion rumbo=transform.rotation;
+        for(int j=0;j<72;j++){
+            var rot=Quaternion.Euler(0,5*j,0);
+            float tramo=Physics.CapsuleCast(transform.position+Vector3.up*.39f,transform.position+Vector3.up*1.48f,
+                .31f,rot*Vector3.forward,out var muro,32,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?muro.distance:32;
+            if(tramo>libre){libre=tramo;rumbo=rot;}
+        }
+        transform.rotation=rumbo;
+        Vector3 inicio=transform.position;
+        bool ok=true;
+        for(int i=0;i<216;i++){
+            bool pruebaBaja=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-apoyo15")>=0;
+            if(pruebaBaja){
+                if(i==0)Postura(1);
+                if(i==64)Postura(2);
+                if(i==44)equipo.Alternar();
+                if(i==171)equipo.Alternar();
+            }else if(i==32)equipo.Alternar();
+            bool correr=i>=104&&i<190;
+            float v=i<6||i>=190?0:correr?4.5f:2.72f;
+            if(pruebaBaja)v=i<15||i>=203?0:Velocidades[postura];
+            if(Vector3.Distance(transform.position,inicio)>libre-.6f){
+                body.enabled=false;transform.position=inicio;body.enabled=true;
+            }
+            Vector3 previo=transform.position;
+            body.Move((transform.forward*v-Vector3.up*1.1f)*dt);
+            Vector3 delta=transform.position-previo;delta.y=0;
+            metros+=delta.magnitude;
+            AvanzarCiclo(delta.magnitude,correr&&!pruebaBaja);
+            var p=eyes.transform.localPosition;
+            p.y=1.61f+(v>0?.018f:0)*Mathf.Sin(cycle*4*Mathf.PI-.65f);
+            if(pruebaBaja){
+                ojos=Mathf.MoveTowards(ojos,Ojos[postura],dt*2.35f);
+                p.y=ojos+.008f*Mathf.Sin(cycle*4*Mathf.PI-.65f);
+            }
+            eyes.transform.localPosition=p;
+            float abajo=1-Mathf.SmoothStep(0,1,(i-39)/18f)+Mathf.SmoothStep(0,1,(i-108)/15f)-Mathf.SmoothStep(0,1,(i-144)/15f);
+            eyes.transform.localRotation=Quaternion.Euler(8+75*abajo,0,0);
+            if(pruebaBaja){
+                tilt=Mathf.Lerp(78,39,Mathf.SmoothStep(0,1,(i-47)/17f));
+                MirarAtras(i>=124&&i<151,dt);ElevarMirada();
+            }
+            if(equipo.Actualizar(dt,cycle,transform.InverseTransformDirection(delta),linterna.enabled))Alternar();
+            if(pruebaBaja){if(i>70&&i<170)ok &= linterna.enabled&&postura==2;}else if(i>58)ok &= linterna.enabled;
+            if(i%12==0)Debug.Log("MARCHA "+i+" "+linterna.transform.localPosition+" "+linterna.transform.localEulerAngles);
+            yield return null;
+            var rt=RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            var anterior=RenderTexture.active;
+            eyes.targetTexture=rt;eyes.Render();RenderTexture.active=rt;
+            var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);
+            tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();
+            RenderTexture.active=anterior;eyes.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
+            System.IO.File.WriteAllBytes(Application.dataPath+"/Equipo"+i+".png",tex.EncodeToPNG());
+            Destroy(tex);
+        }
+        Debug.Log("MARCHA verificado "+ok+" recorrido "+metros+" libre "+libre+" pasos "+NumeroPaso);
+        Application.Quit(ok&&metros>5?0:1);
+    }
+    System.Collections.IEnumerator VerHombre(){
+        prueba=true;
+        if(origenes.Length>0){
+            body.enabled=false;
+            transform.position=origenes[0]-Vector3.up*1.55f;
+            body.enabled=true;
+            Physics.SyncTransforms();
+        }
+        body.Move(Vector3.down*.14f);
+        for(int i=0;i<162;i++){
+            if(i==32)equipo.Alternar();
+            if(i==77)Postura(1);
+            if(i==112)Postura(2);
+            ojos=Mathf.MoveTowards(ojos,Ojos[postura],.08f);
+            eyes.transform.localPosition=Vector3.up*ojos;
+            tilt=i==28||i==70||i==107?84:postura==2?38:4;
+            eyes.transform.localRotation=Quaternion.Euler(tilt,0,0);
+            if(equipo.Actualizar(1f/24,0,Vector3.zero,linterna.enabled))Alternar();
+            if(i==10||i==15||i==28||i==66||i==70||i==72||i==99||i==107||i==143||i==154){
+                var cam=equipo.hombre.Vista(i!=28&&i!=70&&i!=72&&i!=107&&i!=154,ojos,i==15);
+                yield return null;
+                var rt=RenderTexture.GetTemporary(1280,720,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+                var previo=RenderTexture.active;
+                cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;
+                var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);
+                tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();
+                RenderTexture.active=previo;cam.targetTexture=null;RenderTexture.ReleaseTemporary(rt);
+                System.IO.File.WriteAllBytes(Application.dataPath+"/Equipo"+i+".png",tex.EncodeToPNG());Destroy(tex);
+            }
+            yield return null;
+        }
+        Debug.Log("HOMBRE BG: prueba completa. Colisiones "+GetComponentsInChildren<Collider>().Length);
+        Application.Quit();
+    }
     void Start()
     {
         puertas=FindObjectsByType<Puerta15>(FindObjectsSortMode.None);
@@ -50,15 +211,26 @@ public class Explorador15 : MonoBehaviour
         opt.usePipelineSettings=false;
         prueba=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-prueba15")>=0;
         if(prueba) StartCoroutine(Verificar());
-        else Pause(false);
+        else {
+            equipo=gameObject.AddComponent<Equipo15>();
+            equipo.Preparar(eyes,linterna);
+            if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-equipo15")>=0) StartCoroutine(ProbarEquipo());
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-marcha15")>=0) StartCoroutine(ProbarMarcha());
+            else if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-hombre15")>=0) StartCoroutine(VerHombre());
+            else Pause(false);
+        }
     }
     // Exposición del haz a la distancia de enfoque. La atenuación rápida impide
     // que una pared o la cara de un objeto tapen el detalle al acercarse.
+    bool Obstaculo(Vector3 punto,float radio,Vector3 dir,out RaycastHit hit,float largo){
+        return equipo?equipo.Obstaculo(punto,radio,dir,out hit,largo):
+            Physics.SphereCast(punto,radio,dir,out hit,largo,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+    }
     float Potencia(){
-        var t=eyes.transform;
-        var distancia=Physics.SphereCast(t.position,.061f,t.forward,out RaycastHit hit,7f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)?hit.distance+.061f:7f;
+        var t=equipo?linterna.transform:eyes.transform;
+        var distancia=Obstaculo(t.position,.061f,t.forward,out RaycastHit hit,7f)?hit.distance+.061f:7f;
         // El centro del haz puede pasar de largo junto a una jamba cercana.
-        if(Physics.SphereCast(t.position,.24f,t.forward,out RaycastHit borde,3.8f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
+        if(Obstaculo(t.position,.24f,t.forward,out RaycastHit borde,3.8f))
             distancia=Mathf.Min(distancia,(borde.distance+.24f)*1.24f);
         return fuerza*Mathf.Clamp(.12f+.73f*distancia*distancia,.16f,13.4f);
     }
@@ -67,6 +239,7 @@ public class Explorador15 : MonoBehaviour
         if(linterna.enabled)linterna.intensity=Potencia();
     }
     void LateUpdate(){
+        if(!prueba&&equipo)equipo.hombre.Vista(Input.GetKey(KeyCode.V)&&!paused,ojos);
         if(!linterna.enabled||paused)return;
         float potencia=Potencia();
         linterna.intensity=prueba?potencia:Mathf.Lerp(linterna.intensity,potencia,1-Mathf.Exp(-Time.deltaTime*(potencia<linterna.intensity?30:8)));
@@ -188,20 +361,48 @@ public class Explorador15 : MonoBehaviour
     {
         body.enabled = false; transform.SetPositionAndRotation(start, startRot); body.enabled = true;
         foreach(var door in puertas)door.Restablecer();
+        if(equipo){equipo.Reiniciar();linterna.enabled=false;}
         enfocada=null;
-        tilt = drop = cycle = sway = 0; Pause(false);
+        hombro = tilt = drop = cycle = sway = 0; estamina=1; cansado=false; postura=0; body.height=Alturas[0]; body.center=new Vector3(0,.9f,0); body.stepOffset=.32f; ojos=Ojos[0]; Pause(false);
     }
 
+    public int NumeroPaso {get; private set;}
+    void AvanzarCiclo(float metros,bool correr){
+        float largo=correr?.95f:postura==0?.74f:postura==1?.52f:.62f;
+        float siguiente=cycle+metros/(2*largo);
+        if((int)(2*siguiente)!=(int)(2*cycle)) NumeroPaso++;
+        cycle=Mathf.Repeat(siguiente,1);
+    }
+    float hombro;
+    void ElevarMirada(){
+        if(hombro<=0)return;
+        float alto=.132f*Mathf.SmoothStep(0,1,hombro);
+        if(equipo.Obstaculo(eyes.transform.position,.065f,transform.up,out var techo,alto))
+            alto=Mathf.Max(0,techo.distance-.01f);
+        eyes.transform.localPosition+=Vector3.up*alto;
+    }
+    void MirarAtras(bool mirar,float dt){
+        hombro=Mathf.MoveTowards(hombro,mirar?1:0,dt*2.7f);
+        float f=Mathf.SmoothStep(0,1,hombro);
+        var pos=eyes.transform.localPosition;
+        pos.x=0;
+        float lado=.286f*f;
+        if(lado>0 && equipo.Obstaculo(transform.TransformPoint(pos),.08f,-transform.right,out var pared,lado))
+            lado=Mathf.Max(0,pared.distance-.025f);
+        pos.x=-lado;
+        eyes.transform.localPosition=pos;
+        eyes.transform.localRotation=Quaternion.Euler(Mathf.Lerp(tilt,20,f),-186*f,0);
+    }
     void Update()
     {
         if(prueba)return;
         if (Input.GetKeyDown(KeyCode.Escape)) Pause(!paused);
         if (paused) return;
-        if(Input.GetKeyDown(KeyCode.F)) Alternar();
+        if(Input.GetKeyDown(KeyCode.F)) equipo.Alternar();
         if (Input.GetKeyDown(KeyCode.R) || transform.position.y < -3) ResetPosition();
         transform.Rotate(0, Input.GetAxisRaw("Mouse X") * sens, 0);
         tilt = Mathf.Clamp(tilt - Input.GetAxisRaw("Mouse Y") * sens, -85, 85);
-        eyes.transform.localRotation = Quaternion.Euler(tilt, 0, 0);
+        MirarAtras(postura==2 && Input.GetKey(KeyCode.LeftAlt),Time.deltaTime);
         enfocada=MirarPuerta();
         if(enfocada&&Input.GetKeyDown(KeyCode.E))enfocada.Accionar(transform.position);
         bool sync=false;
@@ -210,33 +411,59 @@ public class Explorador15 : MonoBehaviour
         var dir = new Vector3((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0), 0,
                               (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
         float dt = Mathf.Min(Time.deltaTime, .05f);
-        float speed = Input.GetKey(KeyCode.LeftShift) ? 4.5f : 2.72f;
+        bool mueve=dir.sqrMagnitude>0;
+        // C alterna agacharse; Z alterna tumbarse. Al levantarse, si hay techo encima,
+        // se queda en la postura más alta que quepa. Correr desde el suelo intenta levantarse.
+        if(Input.GetKeyDown(KeyCode.C))Postura(postura==1?0:1);
+        if(Input.GetKeyDown(KeyCode.Z)){if(postura==2){if(!Postura(0))Postura(1);}else Postura(2);}
+        if(postura>0&&Input.GetKeyDown(KeyCode.LeftShift)&&mueve){if(!Postura(0))Postura(1);}
+        if(cansado&&estamina>=UmbralCansado)cansado=false;
+        bool corre=corriendo=postura==0&&Input.GetKey(KeyCode.LeftShift)&&mueve&&!cansado&&body.isGrounded;
+        if(corre){estamina=Mathf.Max(0,estamina-DrenajeCorrer*dt);if(estamina<=0)cansado=true;}
+        else estamina=Mathf.Min(1,estamina+(mueve?RecuperaAndando:RecuperaParado)*dt);
+        // Al acercarse al agotamiento la carrera pierde fuerza poco a poco.
+        float speed = corre ? Mathf.Lerp(2.72f,4.5f,Mathf.Clamp01(estamina/.15f)) : Velocidades[postura];
+        mostrar=Mathf.MoveTowards(mostrar,(estamina<.999f||corre)?1:0,dt*(estamina<.999f||corre?4:.8f));
         Vector3 old = transform.position;
         drop = body.isGrounded ? -3 : Mathf.Max(-16, drop - 22 * dt);
         body.Move((transform.TransformDirection(dir.normalized) * speed + Vector3.up * drop) * dt);
         Vector3 d = transform.position - old; d.y = 0;
-        cycle=(cycle+d.magnitude)%1.35f;
-        sway = Mathf.Lerp(sway, bob && d.sqrMagnitude > 1e-6f ? .018f : 0, dt * 10);
-        var p = eyes.transform.localPosition; p.z = 0;
-        p.y = Mathf.MoveTowards(p.y + old.y - transform.position.y, 1.61f + sway * Mathf.Sin(cycle * 4.6542f), dt * 1.9f);
-        p.y = Mathf.Clamp(p.y, 1.42f, 1.76f);
+        AvanzarCiclo(d.magnitude,corre);
+        sway = Mathf.Lerp(sway, bob && d.sqrMagnitude > 1e-6f ? (postura==2?.008f:.018f) : 0, dt * 10);
+        // Bajar o subir los ojos de forma suave al cambiar de postura.
+        ojos = Mathf.MoveTowards(ojos, Ojos[postura], dt * 3.2f);
+        var p = eyes.transform.localPosition; p.z = 0; if(hombro>0)p.y=ojos;
+        p.y = Mathf.MoveTowards(p.y + old.y - transform.position.y, ojos + sway * Mathf.Sin(cycle * 4*Mathf.PI-.65f), dt * 1.9f);
+        p.y = Mathf.Clamp(p.y, ojos - .19f, ojos + .15f);
         eyes.transform.localPosition = p;
+        ElevarMirada();
+        if(equipo.Actualizar(dt,cycle,transform.InverseTransformDirection(d),linterna.enabled)) Alternar();
     }
 
     void OnGUI()
     {
         if(prueba)return;
         if(!paused){
+            if(mostrar>.01f){
+                var c=GUI.color;
+                float w=110,x=Screen.width*.5f-w*.5f,y=Screen.height-34;
+                GUI.color=new Color(0,0,0,.45f*mostrar);GUI.DrawTexture(new Rect(x-1,y-1,w+2,6),Texture2D.whiteTexture);
+                GUI.color=cansado?new Color(.9f,.45f,.3f,.8f*mostrar):new Color(.92f,.9f,.8f,.7f*mostrar);
+                GUI.DrawTexture(new Rect(x,y,w*estamina,4),Texture2D.whiteTexture);
+                GUI.color=c;
+            }
             if(enfocada)GUI.Box(new Rect(Screen.width*.5f-72,Screen.height*.72f,144,26),enfocada.Abierta?"E   Cerrar puerta":"E   Abrir puerta");
             return;
         }
-        GUILayout.BeginArea(new Rect(Screen.width / 2 - 173, Screen.height / 2 - 204, 346, 408), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(Screen.width / 2 - 173, Screen.height / 2 - 216, 346, 432), GUI.skin.box);
         GUILayout.Space(12);
         GUILayout.Label("CARTÓGRAFO    /    Backrooms");
         GUILayout.Space(8);
-        GUILayout.Label("WASD   Andar        Mayús   Acelerar        R   Volver");
+        GUILayout.Label("Alt izquierdo   Mirar por encima del hombro al estar tumbado");
+        GUILayout.Label("WASD   Andar        Mayús   Correr (estamina)       R   Volver");
+        GUILayout.Label("C   Agacharse        Z   Tumbarse");
         GUILayout.Label("E   Abrir o cerrar puerta");
-        GUILayout.Label("F   Linterna    " + Mathf.RoundToInt(fuerza*100)+" %");
+        GUILayout.Label("F   Linterna    " + Mathf.RoundToInt(fuerza*100)+" %       V   Ver personaje");
         fuerza=GUILayout.HorizontalSlider(fuerza,.6f,1.65f);
         PlayerPrefs.SetFloat("Haz15",fuerza);
         GUILayout.Label("Sensibilidad del ratón");
