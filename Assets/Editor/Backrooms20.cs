@@ -481,7 +481,7 @@ public static class Backrooms20
         System.IO.Directory.CreateDirectory("Build/Backrooms20");
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
-        PlayerSettings.bundleVersion = "0.21.0";
+        PlayerSettings.bundleVersion = "0.22.0";
         var r = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Backrooms20.unity" }, "Build/Backrooms20/Cartografo.exe",
             BuildTarget.StandaloneWindows64, BuildOptions.None);
         Debug.Log("Backrooms20: compilación " + r.summary.result + ", " + r.summary.totalErrors + " errores, " + (r.summary.totalSize / 1048576) + " MB");

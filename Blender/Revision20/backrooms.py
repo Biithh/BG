@@ -41,7 +41,7 @@ for z,m,ax,sg,c,ring in V.caras(): cara((m,1000+z,0),ax,c,ring,sg,verts); nc+=1
 print('Caras',nc,'rejilla',V.g.shape)
 from volumen import Volumen
 con=[z['n'] for z in V.zonas if z['rodapie']]
-for lista,mat in ((V.molduras(0,.09,.014,con),'Rodapie'),(V.molduras(.86,.93,.018,['Largo','Penumbra','Sur','Este']),'Rodapie')):
+for lista,mat in ((V.molduras(0,.09,.014,con),'Rodapie'),(V.molduras(.86,.93,.018,[z['n'] for z in V.zonas if z['n'].startswith('Penumbra')]),'Rodapie')):
     R_=Volumen(); R_.zona('x')
     if not lista: continue
     lo=[min(b[i] for b in lista)-1 for i in range(3)]; hi=[max(b[i+3] for b in lista)+1 for i in range(3)]
@@ -87,14 +87,17 @@ for i,(x,y,z0,z1,r) in enumerate(mapa.COLUMNAS):
     b=GEO[('Columna',1900,i)]=bmesh.new(); n=40; an=[[b.verts.new((x+r*math.cos(2*math.pi*k/n),y+r*math.sin(2*math.pi*k/n),z)) for k in range(n)] for z in (z0,z1)]
     for k in range(n): b.faces.new((an[0][k],an[0][(k+1)%n],an[1][(k+1)%n],an[1][k])).smooth=True
 # ----------------------------------------------------------------- objetos
-def a_cota(z,fn):
-    """Ejecuta fn y sube todo lo que haya creado."""
+def a_cota(z,fn,dx=0,dy=0,f=1):
+    """Ejecuta fn y sube (o lleva a su sitio) todo lo que haya creado."""
     v0={k:len(b.verts) for k,b in GEO.items()}; c0,p0,o0=len(COLL),len(POINTS),len(PH_OBJS); fn()
     for k,b in GEO.items():
-        for q in list(b.verts)[v0.get(k,0):]: q.co.z+=z
-    for q in COLL[c0:]: q[2]+=z
-    POINTS[p0:]=[(x,y,h+z,w,c) for x,y,h,w,c in POINTS[p0:]]
-    for o in PH_OBJS[o0:]: o.matrix_world=Matrix.Translation((0,0,z))@(o.matrix_world if o.parent or o.name.split('.')[0] not in ('Sofa','Colchon') else o.matrix_basis)
+        for q in list(b.verts)[v0.get(k,0):]: q.co+=Vector((dx,dy,z))
+    for q in COLL[c0:]: q[0]+=dx; q[1]+=dy; q[2]+=z
+    POINTS[p0:]=[(x+dx,y+dy,h+z,w*f,c) for x,y,h,w,c in POINTS[p0:]]
+    for o in PH_OBJS[o0:]: o.matrix_world=Matrix.Translation((dx,dy,z))@(o.matrix_world if o.parent or o.name.split('.')[0] not in ('Sofa','Colchon') else o.matrix_basis)
+def sitio(reg,fn,f=1):
+    """Amuebla un sitio en sus coordenadas locales y lo lleva a su lugar del mapa."""
+    SITIO[:]=mapa.REGIONES[reg][1]; a_cota(0,fn,*SITIO,f); SITIO[:]=[0,0]
 # Hondo: cincuenta y tantas sillas atentas a una pared vacía. Una se ha girado.
 def publico():
     for i in range(7):
@@ -102,23 +105,25 @@ def publico():
             x,y=57.1+1.5*i,42.6+1.32*j
             if any(abs(x-a)<1 and abs(y-b)<1 for a in (62.5,70) for b in (41,49)) or (i,j)==(5,6): continue
             silla(x,y,-math.pi/2 if (i,j)==(2,5) else math.pi/2)
-a_cota(-3,publico)
+sitio('GRANSALA',lambda:a_cota(-3,publico))
 # Recinto sin entrada
-office_chair(26.7,82.1,2.4); COLL.append([26.7,82.1,.5,.66,.66,1])
+sitio('MEDIAS',lambda:(office_chair(26.7,82.1,2.4),COLL.append([26.7,82.1,.5,.66,.66,1])))
 # Una figura junto a la ventana alta: desde abajo parece alguien
-mannequin(74.2,59.3,math.pi,3.3)
+sitio('GRANSALA',lambda:mannequin(74.2,59.3,math.pi,3.3))
 # Cruce: un sofá que mira a la escalera a oscuras
-sofa(90.6,45.2,math.pi*.5,k='TerciopeloOcre',seats=2)
+sitio('GRANSALA',lambda:sofa(90.6,45.2,math.pi*.5,k='TerciopeloOcre',seats=2))
 # Piscina
-a_cota(-1.44,lambda:silla(52.2,87.8,-math.pi/2))
+sitio('PISCINAS',lambda:a_cota(-1.44,lambda:silla(52.2,87.8,-math.pi/2)))
 # Lámparas: empezaron en fila y han ido perdiendo el orden. Posiciones puestas a mano.
 def lampara(x,y,on=True): floor_lamp(x,y,on); COLL.append([x,y,.84,.35,.35,1.68])
-for x,y in ((74.9,80.4),(77.5,80.4),(80.1,80.4),(82.7,80.4),(85.3,80.5),(88.1,80.2),(91.6,80.9),   # la fila que aún aguanta
+def sala_lamparas():
+  for x,y in ((74.9,80.4),(77.5,80.4),(80.1,80.4),(82.7,80.4),(85.3,80.5),(88.1,80.2),(91.6,80.9),   # la fila que aún aguanta
             (74.8,83.1),(77.6,83.2),(80.5,82.7),(84.4,83.6),(90.2,82.6),(94.6,82.1),
             (73.6,85.2),(79.0,85.9),(82.1,86.4),(87.3,85.0),
             (76.1,91.3),(76.8,91.8),(76.3,92.4),(75.4,92.1),(77.2,92.9),(75.9,93.3),(76.9,94.0),   # apiñadas
             (81.0,89.3),(83.9,92.9),(84.4,89.0),(87.9,94.9),(91.2,91.8),(94.5,94.3),(94.9,91.0),(77.9,95.0)): lampara(x,y)
-lampara(86.4,87.7,False); lampara(89.6,87.4,False)
+  lampara(86.4,87.7,False); lampara(89.6,87.4,False)
+sitio('PISCINAS',sala_lamparas,.6)
 def atraviesa(x,y,z,giro=0,vuelco=0,luz=None,choque=None):
     """Lámpara que no respeta la geometría: hundida, tumbada dentro de un muro o colgada del revés."""
     v0={k:len(q.verts) for k,q in GEO.items()}; p0=len(POINTS); floor_lamp(x,y)
@@ -127,29 +132,31 @@ def atraviesa(x,y,z,giro=0,vuelco=0,luz=None,choque=None):
         for w in list(q.verts)[v0.get(k,0):]: w.co=T@w.co
     p=T@Vector(POINTS[p0][:3]); del POINTS[p0:]
     if luz: p=Vector(luz)
-    assert V.en(*p)>0,('la luz queda dentro del muro',x,y,tuple(p))
+    assert V.en(p.x+SITIO[0],p.y+SITIO[1],p.z)>0,('la luz queda dentro del muro',x,y,tuple(p))
     POINTS.append((*p,70,(1,.72,.45)))
     if choque: COLL.append(choque)
 R=math.radians
-atraviesa(88.2,89.8,-.95,luz=(88.2,89.8,.9),choque=[88.2,89.8,.4,.5,.5,.8])            # hundida hasta la tulipa
-atraviesa(82.3,84.6,-.62,.6,R(13),choque=[82.3,84.6,.55,.5,.5,1.1])                    # hundida y torcida
-atraviesa(79.6,91.6,3.05,0,R(180))                                                       # del techo, como si fuera el suelo
-atraviesa(85.6,82.2,3.62,.4,R(168),luz=(85.6,82.2,1.95))                                 # sale a medias del techo
-atraviesa(92.4,96.55,.75,0,R(62),luz=(92.4,95.1,1.4),choque=[92.4,95.4,1.4,.5,1.2,.6]) # cruza el muro del fondo
-atraviesa(71.2,83.0,1.15,math.pi/2,R(-90)+math.pi,luz=(72.55,83.0,1.15),choque=[72.4,83,1.15,.8,.5,.5]) # asoma tumbada por el muro oeste
-# Dos que se han ido de la sala
-atraviesa(101.0,81.6,-1.02,luz=(101.0,81.6,.85),choque=[101.0,81.6,.36,.5,.5,.72])
-atraviesa(98.35,70.2,2.2,0,R(180))
+def torcidas():
+  atraviesa(88.2,89.8,-.95,luz=(88.2,89.8,.9),choque=[88.2,89.8,.4,.5,.5,.8])            # hundida hasta la tulipa
+  atraviesa(82.3,84.6,-.62,.6,R(13),choque=[82.3,84.6,.55,.5,.5,1.1])                    # hundida y torcida
+  atraviesa(79.6,91.6,3.05,0,R(180))                                                       # del techo, como si fuera el suelo
+  atraviesa(85.6,82.2,3.62,.4,R(168),luz=(85.6,82.2,1.95))                                 # sale a medias del techo
+  atraviesa(92.4,96.55,.75,0,R(62),luz=(92.4,95.1,1.4),choque=[92.4,95.4,1.4,.5,1.2,.6]) # cruza el muro del fondo
+  atraviesa(71.6,83.0,1.15,math.pi/2,R(-90)+math.pi,luz=(72.95,83.0,1.15),choque=[72.6,83,1.15,1.2,.5,.5]) # asoma tumbada por el muro oeste
+sitio('PISCINAS',torcidas,.6)
+# Una se ha ido de la sala
+sitio('CUARTOS_A',lambda:atraviesa(98.35,70.2,2.2,0,R(180)),.6)
 # Cuartos pequeños: como mucho una cosa en cada uno
-silla(85.5,63.5,math.pi*.25); sofa(42.3,90.5,math.pi,k='Pana',seats=2); ph('television_02',44.95,78.9,2.4); ph('potted_plant_01',78.1,21.5,0); ph('ArmChair_01',63.3,19.8,math.pi/2,hmax=.9)
+sitio('CUARTOS_A',lambda:silla(85.5,63.5,math.pi*.25)); sitio('CUARTOS_B',lambda:(sofa(42.3,90.5,math.pi,k='Pana',seats=2),ph('television_02',44.95,78.9,2.4)))
+sitio('CUARTOS_C',lambda:(ph('potted_plant_01',78.1,21.5,0),ph('ArmChair_01',63.3,19.8,math.pi/2,hmax=.9)))
 # Piscinas
-silla(105,138.2,math.pi); lathe_loop('Flotador',[(.42+.13*math.cos(2*math.pi*i/20),.13*math.sin(2*math.pi*i/20)) for i in range(20)],Matrix.Translation((88.4,113.4,-.09)),seg=48)
-ph('painted_wooden_bench',34.4,99.0,math.pi,hmax=.6)
+sitio('ISLA',lambda:silla(105,138.2,math.pi)); sitio('PISCINAS',lambda:lathe_loop('Flotador',[(.42+.13*math.cos(2*math.pi*i/20),.13*math.sin(2*math.pi*i/20)) for i in range(20)],Matrix.Translation((88.4,113.4,-.09)),seg=48))
+sitio('VESTUARIO',lambda:ph('painted_wooden_bench',34.4,99.0,math.pi,hmax=.6))
 # Hoyo: un televisor. Sala de relojes: quince, todos a la misma hora.
-a_cota(-1.2,lambda:ph('television_02',17,107.2,math.pi))
-for i,(x,z) in enumerate(((15.1,1.7),(16.2,1.45),(17.0,1.95),(17.9,1.6),(18.6,1.2),(19.1,1.9),(20.1,1.55),(20.9,1.95),(21.5,1.3),(22.3,1.7),(23.4,1.95),(23.9,1.4),(24.9,1.75),(25.8,1.35),(26.7,1.8))): ph("wall_clock",x,131.97,math.pi,z=z,coll=False)
+sitio('HOYO',lambda:a_cota(-1.2,lambda:ph('television_02',17,107.2,math.pi)))
+for i,(x,z) in enumerate(((15.1,1.7),(16.2,1.45),(17.0,1.95),(17.9,1.6),(18.6,1.2),(19.1,1.9),(20.1,1.55),(20.9,1.95),(21.5,1.3),(22.3,1.7),(23.4,1.95),(23.9,1.4),(24.9,1.75),(25.8,1.35),(26.7,1.8))): sitio('RELOJES',lambda:ph('wall_clock',x,131.97,math.pi,z=z,coll=False))
 # Menguante: la silla del fondo es pequeña
-ph('plastic_monobloc_chair_01',117.6,75.5,math.pi/2,s=.62)
+sitio('MENGUANTE',lambda:ph('plastic_monobloc_chair_01',117.6,75.5,math.pi/2,s=.62))
 # Casa
 def casa():
     box('Alfombra',68.6,5.6,0,72.6,8.2,.012)
@@ -157,21 +164,22 @@ def casa():
     floor_lamp(67.2,9.9); COLL.append([67.2,9.9,.84,.35,.35,1.68]); ph('television_02',73.9,5.0,.65,z=.0); ph('potted_plant_01',67,4.7,0)
     bed(82.9,6.4,math.pi/2*0); ph('drawer_cabinet',78.6,8,-math.pi/2)
     ph('round_wooden_table_01',69.4,15.8,0); silla(68.3,15.8,-math.pi/2); silla(70.5,15.8,math.pi/2)
-a_cota(.9,casa); POINTS.append((69.4,15.8,3.1,26,(1,.80,.52))); POINTS.append((81,7.4,2.6,85,(1,.8,.55)))
+sitio('CASA',lambda:(a_cota(.9,casa),POINTS.append((69.4,15.8,3.1,26,(1,.80,.52))),POINTS.append((81,7.4,2.6,85,(1,.8,.55)))))
 # Patio: coche, farola y banco. Fachada con persianas y una sola ventana encendida.
-a_cota(-.15,lambda:ph('covered_car',107.4,17.6,0)); street_lamp(100.6,6.6,-math.pi/2,4.2); ph('painted_wooden_bench',100.2,19.2,-math.pi/2,hmax=.6); ph('metal_trash_can',100.9,21.6,0)
-for n,(y,z,p) in enumerate(mapa.FACHADA):
-    enc=n==8; F=frame(92,y+.75,z,-math.pi/2)
-    part('VentanaLuz' if enc else 'Cristal',F,(0,-.24,.675),(1.5,.02,1.35))
-    for s in (-1,1): part('Marfil',F,(s*.72,-.2,.675),(.06,.05,1.35),.004)
-    part('Marfil',F,(0,-.2,.675),(.05,.05,1.35),.004); part('Bordillo',F,(0,.02,-.03),(1.7,.36,.06),.006)
-    baja=(1,.55,.3,1,.8,1,.2,1,.25,.7,1,1,.45,1,.6)[n]
-    part('Persiana',F,(0,-.13,1.35-1.35*baja/2),(1.5,.03,1.35*baja),.004)
-    if enc: POINTS.append((92.6,y+.75,z+.6,16,(1,.68,.36)))
-for z in (3.3,5.6): part('Bordillo',frame(92.3,13,z),(0.02,0,0),(.12,22,.14),.01)
-for y,h in ((9.9,2.2),(13.7,2.2)): pass
+def patio():
+    a_cota(-.15,lambda:ph('covered_car',107.4,17.6,0)); street_lamp(100.6,6.6,-math.pi/2,4.2); ph('painted_wooden_bench',100.2,19.2,-math.pi/2,hmax=.6); ph('metal_trash_can',100.9,21.6,0)
+    for n,(y,z,p) in enumerate(mapa.FACHADA):
+        enc=n==8; F=frame(92,y+.75,z,-math.pi/2)
+        part('VentanaLuz' if enc else 'Cristal',F,(0,-.24,.675),(1.5,.02,1.35))
+        for s in (-1,1): part('Marfil',F,(s*.72,-.2,.675),(.06,.05,1.35),.004)
+        part('Marfil',F,(0,-.2,.675),(.05,.05,1.35),.004); part('Bordillo',F,(0,.02,-.03),(1.7,.36,.06),.006)
+        baja=(1,.55,.3,1,.8,1,.2,1,.25,.7,1,1,.45,1,.6)[n]
+        part('Persiana',F,(0,-.13,1.35-1.35*baja/2),(1.5,.03,1.35*baja),.004)
+        if enc: POINTS.append((92.6,y+.75,z+.6,16,(1,.68,.36)))
+    for z in (3.3,5.6): part('Bordillo',frame(92.3,13,z),(0.02,0,0),(.12,22,.14),.01)
+sitio('CASA',patio)
 # Detalles escasos en las paredes amarillas
-for o,x,s_,l in (('v',5,51,-1),('h',26 if 0 else 6,20.4,1),('v',38,36,-1),('h',66,30,1),('v',40,87,-1)): outlet(o,x,s_,l)
+for r,o,x,s_,l in (('ENTRADA','h',6,20.4,1),('GRANSALA','v',38,36,-1),('MEDIAS','h',66,30,1),('MEDIAS','v',40,87,-1)): sitio(r,lambda:outlet(o,x,s_,l))
 
 # ------------------------------------------------------------- luminarias
 LIGHTS=[]
@@ -201,7 +209,7 @@ for x0,y0,x1,y1,z,w in mapa.CLARABOYAS: area((x0+x1)/2,(y0+y1)/2,z-.06,x1-x0-.02
 for x,y,z,s,w in mapa.FOCOS:
     area(x+s*.06,y,z,.4,.7,w,(.62,.93,1)); o=S.collection.objects[-1]; o.rotation_euler=(0,-s*math.pi/2,0)
 for x,y,z,pw,col in POINTS:
-    ld=bpy.data.lights.new('Punto','POINT'); ld.energy=pw*(.60 if 72<x<102 and y>69 else 1); ld.color=col; ld.shadow_soft_size=.1
+    ld=bpy.data.lights.new('Punto','POINT'); ld.energy=pw; ld.color=col; ld.shadow_soft_size=.1
     o=bpy.data.objects.new('Punto',ld); o.location=(x,y,z); S.collection.objects.link(o)
 bpy.context.view_layer.update()
 world=bpy.data.worlds.new('W'); S.world=world; world.use_nodes=True
@@ -250,7 +258,9 @@ def look_at(p, t):
     cam.location = p; cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
 
 VIEWS=mapa.VISTAS
-cols=[[x,y,(a+b)/2,2*r,2*r,b-a] for x,y,a,b,r in mapa.COLUMNAS]; prev,ruta=V.alcance(mapa.SPAWN,COLL+cols); RUTAS=[]; fallos=[]
+cols=[[x,y,(a+b)/2,2*r,2*r,b-a] for x,y,a,b,r in mapa.COLUMNAS]; 
+hojas=[(c-1.04,p-1.6,c-.24,p+1.6) if e=='y' else (p-1.6,c-1.04,p+1.6,c-.24) for e,c,p,z,h in mapa.PUERTAS if h]
+prev,ruta=V.alcance(mapa.SPAWN,COLL+cols,caros=hojas); RUTAS=[]; fallos=[]
 for n,p in mapa.DESTINOS.items():
     r=ruta(p)
     if r is None: fallos.append(n)

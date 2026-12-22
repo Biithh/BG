@@ -73,7 +73,7 @@ class Volumen:
                         B=(q0,l0-fondo,q1,l1+fondo) if dx else (l0-fondo,q0,l1+fondo,q1)
                         out.append((B[0],B[1],float(Z[k])+z0,B[2],B[3],float(Z[k])+z1))
         return out
-    def alcance(s,inicio,cajas=(),R=.2):
+    def alcance(s,inicio,cajas=(),R=.2,caros=()):
         """Recorre el nivel con la cápsula del jugador. Devuelve suelos alcanzables y ruta a un punto."""
         from collections import deque
         X,Y,Z=s.ejes; x=np.arange(X[0]+1,X[-1]-1,R)+R/2; y=np.arange(Y[0]+1,Y[-1]-1,R)+R/2; dz=.1; z=np.arange(Z[0]+.05,Z[-1],dz)
@@ -92,24 +92,44 @@ class Volumen:
         ap=np.zeros_like(oc); ap[:,:,1:]=oc[:,:,:-1]&~oc[:,:,1:]
         for q in (0,1,2): libre&=~np.roll(oc,-q,2)
         ap&=libre
-        suelos={}
-        for i,j,k in zip(*np.nonzero(ap)): suelos.setdefault((i,j),[]).append(k)
+        # cada apoyo es un nodo; de cada uno se pasa al apoyo más alto de la columna vecina al que se llega (escalón o caída)
+        N=np.argwhere(ap); ny,nz=len(y),len(z); col=N[:,0]*ny+N[:,1]; clave=col*nz+N[:,2]
+        lleno=np.cumsum(oc,2,dtype=np.uint8 if nz<256 else np.int16); vec=np.full((4,len(N)),-1,np.int64)
+        for e,(dx,dy) in enumerate(((1,0),(-1,0),(0,1),(0,-1))):
+            c2=(N[:,0]+dx)*ny+N[:,1]+dy; q=np.searchsorted(clave,c2*nz+np.minimum(N[:,2]+3,nz-1),side='right')-1
+            ok=(q>=0)&(col[q]==c2); kq=N[q,2]; baja=ok&(N[:,2]-kq>3); m=np.flatnonzero(baja)
+            t=lleno[N[m,0]+dx,N[m,1]+dy,np.maximum(N[m,2]-1,0)]!=lleno[N[m,0]+dx,N[m,1]+dy,np.maximum(kq[m]-1,0)]; ok[m[t]]=False
+            vec[e,ok]=q[ok]
         def cerca(p):
-            i,j=int((p[0]-x[0])/R+.5),int((p[1]-y[0])/R+.5); c=suelos.get((i,j),[])
-            return min(((i,j,k) for k in c),key=lambda q:abs(z[q[2]]-.05-p[2]),default=None)
-        a=cerca(inicio); prev={a:None}; Q=deque([a])
-        while Q:
-            i,j,k=Q.popleft()
-            for d in ((1,0),(-1,0),(0,1),(0,-1)):
-                c=[q for q in suelos.get((i+d[0],j+d[1]),[]) if q-k<=3 and (q-k>=-3 or not oc[i+d[0],j+d[1],q:k].any())]
-                if c:
-                    n=(i+d[0],j+d[1],max(c))
-                    if n not in prev: prev[n]=(i,j,k); Q.append(n)
-        s.x,s.y,s.z=x,y,z
+            i,j=int((p[0]-x[0])/R+.5),int((p[1]-y[0])/R+.5); a,b=np.searchsorted(clave,((i*ny+j)*nz,(i*ny+j+1)*nz))
+            return a+int(np.argmin(np.abs(z[N[a:b,2]]-.05-p[2]))) if b>a else None
+        ini=cerca(inicio); prev=np.full(len(N),-1,np.int64); prev[ini]=ini; F=np.array([ini])
+        # las rutas prefieren ir separadas de las esquinas: pisar a menos de 40 cm de un obstáculo cuesta el triple
+        g2=gordo.copy()
+        for dx in (-1,0,1):
+            for dy in (-1,0,1): g2|=np.roll(gordo,(dx,dy),(0,1))
+        junto=np.zeros(len(N),bool)
+        for q in range(4,17): junto|=g2[N[:,0],N[:,1],np.minimum(N[:,2]+q,nz-1)]
+        paso=np.where(junto,3,1)
+        for a,b,c,d in caros: paso[(x[N[:,0]]>a)&(x[N[:,0]]<c)&(y[N[:,1]]>b)&(y[N[:,1]]<d)]=12   # donde queda la hoja de una puerta abierta
+        dist=np.full(len(N),1<<30,np.int64); dist[ini]=0; cubos={0:[F]}; t=0
+        while cubos:
+            if t not in cubos: t+=1; continue
+            F=np.unique(np.concatenate(cubos.pop(t))); F=F[dist[F]==t]
+            if not len(F): t+=1; continue
+            d=vec[:,F].ravel(); o=np.tile(F,4); m=d>=0; d,o=d[m],o[m]; c=t+paso[d]; m=c<dist[d]; d,o,c=d[m],o[m],c[m]
+            d,u=np.unique(d,return_index=True); prev[d]=o[u]; dist[d]=c[u]
+            for w in (1,3,12):
+                e=d[dist[d]==t+w]
+                if len(e): cubos.setdefault(t+w,[]).append(e)
+            t+=1
+        s.x,s.y,s.z=x,y,z; s.nodos=N; s.vec=vec
         def ruta(p):
             n=cerca(p)
-            if n not in prev: return None
+            if n is None or prev[n]<0: return None
             r=[]
-            while n: r.append((float(x[n[0]]),float(y[n[1]]),float(z[n[2]]-.05))); n=prev[n]
-            return r[::-1]
-        return prev,ruta
+            while True:
+                r.append((float(x[N[n,0]]),float(y[N[n,1]]),float(z[N[n,2]]-.05)))
+                if prev[n]==n: return r[::-1]
+                n=prev[n]
+        return N[prev>=0],ruta

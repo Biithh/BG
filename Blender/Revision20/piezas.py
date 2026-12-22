@@ -292,8 +292,9 @@ COLL = []  # cajas de colisión [cx, cy, cz, w, d, h] en Blender (Z arriba)
 
 CH = 12.0   # trozos de 12 m para que Unity pueda descartar lo que no se ve
 MOVING=None
+SITIO=[0,0]   # desplazamiento del sitio que se está amueblando
 def bm_for(k, x=0.0, y=0.0):
-    key = (k, 2000+int(x // CH), int(y // CH))
+    key = (k, 2000+int((x+SITIO[0]) // CH), int((y+SITIO[1]) // CH))
     if MOVING is not None:key=(k,-101-MOVING,0)
     if key not in GEO: GEO[key] = bmesh.new()
     return GEO[key]
