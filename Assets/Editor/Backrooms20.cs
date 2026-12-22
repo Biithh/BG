@@ -340,7 +340,7 @@ public static class Backrooms20
         var probeRoot = new GameObject("Reflejos");
         foreach(Dictionary<string,object> z in (List<object>)nivel["zonas"])foreach(List<object> q in (List<object>)z["cajas"]){
             var p0=U(q.GetRange(0,3)); var p1=U(q.GetRange(3,3)); var tam=p1-p0;
-            if(tam.x*tam.z<10)continue;
+            if(tam.x*tam.z<5)continue;
             var centro=(p0+p1)/2;centro.y=p0.y+1.7f;
             for(int k=1;k<12 && Physics.CheckSphere(centro,.5f);k++)centro=new Vector3((p0.x+p1.x)/2+Mathf.Cos(k*2.4f)*Mathf.Min(k*.4f,tam.x*.4f),p0.y+1.7f,(p0.z+p1.z)/2+Mathf.Sin(k*2.4f)*Mathf.Min(k*.4f,tam.z*.4f));
             var rp=new GameObject("Sonda "+z["n"]).AddComponent<ReflectionProbe>(); rp.transform.SetParent(probeRoot.transform); rp.transform.position=centro;
@@ -451,7 +451,7 @@ public static class Backrooms20
         System.IO.Directory.CreateDirectory("Build/Backrooms20");
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
-        PlayerSettings.bundleVersion = "0.20.0";
+        PlayerSettings.bundleVersion = "0.20.1";
         var r = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Backrooms20.unity" }, "Build/Backrooms20/Cartografo.exe",
             BuildTarget.StandaloneWindows64, BuildOptions.None);
         Debug.Log("Backrooms20: compilación " + r.summary.result + ", " + r.summary.totalErrors + " errores, " + (r.summary.totalSize / 1048576) + " MB");

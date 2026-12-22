@@ -94,12 +94,37 @@ mannequin(74.2,59.3,math.pi,3.3)
 sofa(90.6,45.2,math.pi*.5,k='TerciopeloOcre',seats=2)
 # Piscina
 a_cota(-1.44,lambda:silla(52.2,87.8,-math.pi/2))
-# Lámparas en trama exacta, con un claro en el centro
-for i in range(8):
-    for j in range(6):
-        if i in (3,4) and j in (2,3): continue
-        x,y=74.9+2.6*i,80.4+2.6*j
-        floor_lamp(x,y,(i,j)!=(6,1)); COLL.append([x,y,.84,.35,.35,1.68])
+# Lámparas: empezaron en fila y han ido perdiendo el orden. Posiciones puestas a mano.
+def lampara(x,y,on=True): floor_lamp(x,y,on); COLL.append([x,y,.84,.35,.35,1.68])
+for x,y in ((74.9,80.4),(77.5,80.4),(80.1,80.4),(82.7,80.4),(85.3,80.5),(88.1,80.2),(91.6,80.9),   # la fila que aún aguanta
+            (74.8,83.1),(77.6,83.2),(80.5,82.7),(84.4,83.6),(90.2,82.6),(94.6,82.1),
+            (73.6,85.2),(79.0,85.9),(82.1,86.4),(87.3,85.0),
+            (76.1,91.3),(76.8,91.8),(76.3,92.4),(75.4,92.1),(77.2,92.9),(75.9,93.3),(76.9,94.0),   # apiñadas
+            (81.0,89.3),(83.9,92.9),(84.4,89.0),(87.9,94.9),(91.2,91.8),(94.5,94.3),(94.9,91.0),(80.2,95.2)): lampara(x,y)
+lampara(86.4,87.7,False); lampara(89.6,87.4,False)
+def atraviesa(x,y,z,giro=0,vuelco=0,luz=None,choque=None):
+    """Lámpara que no respeta la geometría: hundida, tumbada dentro de un muro o colgada del revés."""
+    v0={k:len(q.verts) for k,q in GEO.items()}; p0=len(POINTS); floor_lamp(x,y)
+    T=Matrix.Translation((x,y,z))@Matrix.Rotation(giro,4,'Z')@Matrix.Rotation(vuelco,4,'X')@Matrix.Translation((-x,-y,0))
+    for k,q in GEO.items():
+        for w in list(q.verts)[v0.get(k,0):]: w.co=T@w.co
+    p=T@Vector(POINTS[p0][:3]); del POINTS[p0:]
+    if luz: p=Vector(luz)
+    assert V.en(*p)>0,('la luz queda dentro del muro',x,y,tuple(p))
+    POINTS.append((*p,70,(1,.72,.45)))
+    if choque: COLL.append(choque)
+R=math.radians
+atraviesa(88.2,89.8,-.95,luz=(88.2,89.8,.9),choque=[88.2,89.8,.4,.5,.5,.8])            # hundida hasta la tulipa
+atraviesa(82.3,84.6,-.62,.6,R(13),choque=[82.3,84.6,.55,.5,.5,1.1])                    # hundida y torcida
+atraviesa(79.6,91.6,3.05,0,R(180))                                                       # del techo, como si fuera el suelo
+atraviesa(85.6,82.2,3.62,.4,R(168),luz=(85.6,82.2,1.95))                                 # sale a medias del techo
+atraviesa(92.4,96.55,.75,0,R(62),luz=(92.4,95.1,1.4),choque=[92.4,95.4,1.4,.5,1.2,.6]) # cruza el muro del fondo
+atraviesa(71.2,83.0,1.15,math.pi/2,R(-90)+math.pi,luz=(72.55,83.0,1.15),choque=[72.4,83,1.15,.8,.5,.5]) # asoma tumbada por el muro oeste
+# Dos que se han ido de la sala
+atraviesa(101.0,81.6,-1.02,luz=(101.0,81.6,.85),choque=[101.0,81.6,.36,.5,.5,.72])
+atraviesa(98.35,70.2,2.2,0,R(180))
+# Cuartos pequeños: como mucho una cosa en cada uno
+silla(85.5,63.5,math.pi*.25); sofa(42.3,90.5,math.pi,k='Pana',seats=2); ph('television_02',44.95,78.9,2.4); ph('potted_plant_01',78.1,21.5,0); ph('ArmChair_01',63.3,19.8,math.pi/2,hmax=.9)
 # Menguante: la silla del fondo es pequeña
 ph('plastic_monobloc_chair_01',117.6,75.5,math.pi/2,s=.62)
 # Casa
@@ -145,7 +170,7 @@ def area(x,y,z,w,d,power,col):
 for L in LIGHTS:
     if L['on']: area(L['x'],L['y'],L['z']-.06,L['w'],L['d'],L['watts'],(.84,.95,1) if L['frio'] else (1,.95,.76))
 for x,y,z,pw,col in POINTS:
-    ld=bpy.data.lights.new('Punto','POINT'); ld.energy=pw*(.60 if 72<x<96 and y>78 else 1); ld.color=col; ld.shadow_soft_size=.1
+    ld=bpy.data.lights.new('Punto','POINT'); ld.energy=pw*(.60 if 72<x<102 and y>69 else 1); ld.color=col; ld.shadow_soft_size=.1
     o=bpy.data.objects.new('Punto',ld); o.location=(x,y,z); S.collection.objects.link(o)
 bpy.context.view_layer.update()
 world=bpy.data.worlds.new('W'); S.world=world; world.use_nodes=True
