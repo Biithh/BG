@@ -1,0 +1,190 @@
+# Cartógrafo · Revisión 20 · Plano dibujado a mano. Metros, x al este, y al norte, z arriba.
+# Idea: planta abierta y continua, secciones a varias alturas, vistas de sitios a los que aún no se llega.
+# Una sola materia amarilla. Lo distinto queda detrás de una puerta. Un objeto, o muchos iguales, y mucho vacío.
+from volumen import Volumen
+V=Volumen(); aire,solido=V.aire,V.solido
+LUCES=[]; ARCOS=[]; PUERTAS=[]; VENTANAS=[]; SPAWN=(8.6,8.4,0); MIRA=(22,17)
+BRILLO=2.5
+def luz(z,watts,*pts,on=True,rot=False,frio=False):
+    for x,y in pts: LUCES.append(dict(x=x,y=y,z=z,watts=watts*BRILLO,on=on,rot=rot,frio=frio))
+def pilar(x,y,z0,z1,a=.8,b=None): b=b or a; solido(x-a/2,y-b/2,z0,x+a/2,y+b/2,z1)
+def escalera(eje,x0,y0,x1,y1,z0,z1,n,mat=None):
+    """Peldaños macizos que suben en la dirección del eje: 'x+', 'x-', 'y+', 'y-'."""
+    for k in range(n):
+        a,b=k/n,(k+1)/n; h=z0+(z1-z0)*(k+1)/n
+        if eje[1]=='-': a,b=1-b,1-a
+        if eje[0]=='x': solido(x0+(x1-x0)*a,y0,z0,x0+(x1-x0)*b,y1,h,mat)
+        else: solido(x0,y0+(y1-y0)*a,z0,x1,y0+(y1-y0)*b,h,mat)
+def arco(zona,eje,c,p0,p1,w,arranque,z=0):
+    """Vano con arco de medio punto. eje 'y': se cruza en y; c es el centro y p0-p1 el grueso del muro."""
+    r=w/2; h=z+arranque+r+.06
+    if eje=='y': aire(zona,c-r,p0,z,c+r,p1,h,True)
+    else: aire(zona,p0,c-r,z,p1,c+r,h,True)
+    ARCOS.append((zona,eje,c,p0,p1,r,z+arranque,h))
+def puerta(zona,eje,c,p0,z=0,hoja=True):
+    """Puerta en un muro de 20 cm que empieza en p0."""
+    if eje=='y': aire(zona,c-.686,p0,z,c+.686,p0+.2,z+2.18,True)
+    else: aire(zona,p0,c-.686,z,p0+.2,c+.686,z+2.18,True)
+    PUERTAS.append((eje,c,p0+.1,z,hoja))
+def ventana(zona,eje,a,b,p0,p1,z0,z1,nx=3,nz=2):
+    if eje=='y': aire(zona,a,p0,z0,b,p1,z1,True)
+    else: aire(zona,p0,a,z0,p1,b,z1,True)
+    VENTANAS.append((eje,a,b,p0,p1,z0,z1,nx,nz))
+
+for n,k in dict(Piscina=dict(pared='Azulejo',suelo='Suelo',rodapie=False),Casa=dict(pared='Rayas',suelo='Parquet',techo='Yeso'),
+                Fachada=dict(pared='Revoco',suelo='Acera',rodapie=False),Patio=dict(suelo='Acera',rodapie=False),Calzada=dict(pared='Bordillo',suelo='Asfalto',rodapie=False),
+                Bajo=dict(rodapie=False)).items(): V.zona(n,**k)
+
+# 1 · Entrada. Baja y tranquila. Un muro que se adelgaza a saltos esconde la salida.
+aire('Entrada',6,6,0,26,20,2.8)
+solido(13.4,6,0,15,13,2.8); solido(15,6,0,16.1,10.6,2.8); solido(16.1,6,0,16.9,8.2,2.8)
+solido(6,15.4,2.38,26,16.2,2.8); solido(6,15.4,0,6.6,16.2,2.8); solido(25.4,15.4,0,26,16.2,2.8)
+pilar(20.6,12,0,2.8,.9); solido(22.5,6,0,26,8.6,2.8)
+luz(2.8,62,(9.5,10.5),(11.5,18),(19.5,14)); luz(2.8,62,(23.5,18),(18.5,18),on=False)
+
+# 2 · Pasillo largo: ochenta metros rectos con una luz cada veinte.
+aire('Largo',2,14,0,5,94,2.5)
+for y in range(20,94,8): solido(2,y,0,2.35,y+.7,2.5); solido(4.65,y,0,5,y+.7,2.5); solido(2.35,y,2.3,4.65,y+.7,2.5)
+aire('Largo',5,17,0,6,19,2.3,True)
+luz(2.5,58,(3.5,25.5),(3.5,45.5),(3.5,65.5),(3.5,90.5),rot=True); luz(2.5,58,(3.5,34.5),(3.5,55.5),(3.5,77.5),on=False,rot=True)
+
+# 2b · Masas: no son cuartos, es un mismo espacio con bloques dentro. Siempre se ve un trozo de lo siguiente.
+aire('Masas',8,23,0,27,62,2.7); aire('Masas',17,20,0,21,23,2.4,True); aire('Masas',5,38,0,8,41.5,2.4,True); aire('Masas',27,50,0,30,54,2.4,True)
+for b in ((8,27.6,12.4,29),(15.2,26.2,16.6,33.4),(16.6,31.8,22,33.4),(22.6,23,24,28.4),(8,33.4,10.2,34.4),(12.6,36.8,14,43.6),(14,42.4,18.2,43.6),
+          (18.6,36.6,21.4,38.4),(24.6,33.4,27,40.2),(23.6,43.4,25,48.2),(8,45.6,11,46.6),(16,55.4,17.2,62),(22.4,56.4,27,57.8)): solido(b[0],b[1],0,b[2],b[3],2.7)
+solido(8,49,0,20.6,62,.54); escalera('y+',12,48.1,16.4,49,0,.54,3); escalera('x-',20.6,51.5,21.5,54.2,0,.54,3)
+solido(8,48.75,0,12,49,1.6); solido(16.4,48.75,0,20.6,49,1.6); solido(20.35,54.2,0,20.6,62,1.6)
+solido(16,49,2.42,17.2,55.4,2.7); solido(8,38,2.36,12.6,38.8,2.7); solido(21.4,37,2.36,24.6,37.8,2.7)
+for x,y in ((19.4,26.6),(11.4,31.6),(20.6,47)): pilar(x,y,0,2.7,.7)
+luz(2.7,58,(18.5,25),(12,25.5),(19.5,40.5),(10,43.5),(21.5,46),(12.5,53),(25.5,60)); luz(2.7,58,(25.5,31),(12.5,35),(22.5,35),(18.5,58.5),(12.5,58.5),on=False)
+
+# 3 · Penumbra: galería a oscuras cuyas ventanas dan a la gran sala. Se ve antes de poder llegar.
+aire('Codo',26,11.5,0,34,18,2.5); aire('Codo',30.6,18,0,34,26,2.5)
+solido(28.4,11.5,0,29.6,14.2,2.5); luz(2.5,46,(32.5,20.5))
+aire('Penumbra',30,26,0,38,64,2.7)
+for y in (29.4,35.2,41,46.8,52.6): solido(30,y,0,30.7,y+1,2.7); solido(30.7,y+.2,2.45,38,y+.8,2.7)
+solido(30,55.5,0,34.2,57,2.7)
+for y in (31.2,37,42.8,48.6): ventana('Penumbra','x',y,y+3,38,38.4,.95,2.35,4,2)
+luz(2.7,40,(33.5,62.5)); luz(2.7,15,(34.5,33.5),(34.5,45),(34.5,54.5))
+
+# 4 · Hondo: la gran sala hundida. Tres metros bajo el paseo y seis por encima.
+aire('Hondo',38.4,28,0,84,58,2.9); aire('Hondo',45,32,0,80,58,6.0); aire('Hondo',48,35,-3,77,55,0)
+for x in (55,62.5,70):
+    for y in (41,49): pilar(x,y,-3,6,1.1)
+for x in (45.4,79.6): pilar(x,44.5,0,2.9,.8,3)
+for b in ((47.7,34.7,49.7,35),(54.3,34.7,77.3,35),(47.7,55,75.2,55.3),(47.7,35,48,55),(77,35,77.3,55)): solido(b[0],b[1],0,b[2],b[3],1.02)
+escalera('y-',50,35,54,40.1,-3,0,17); escalera('y+',75.5,49.9,77,55,-3,0,17)
+for x,y0,s in ((49.7,35,1),(54,35,1),(75.2,55,-1)):
+    for k,h in enumerate((1.02,-.7,-1.9)):
+        a,b=y0+s*1.7*k,y0+s*1.7*(k+1); solido(x,min(a,b)-(.3 if k==0 and s>0 else 0),-3,x+.3,max(a,b)+(.3 if k==0 and s<0 else 0),h)
+luz(6,112,(51.5,38),(51.5,45),(51.5,52),(58.5,45),(66.5,52)); luz(6,112,(58.5,38),(66.5,38),(66.5,45),(74,45),(74,52),(74,38),on=False)
+luz(2.9,46,(41.5,30.5),(82,36),(82,48.5)); luz(2.9,46,(41.5,40),(41.5,52),on=False)
+
+# 5 · Rellano: una tarima sin función al fondo de la que hay una puerta de casa.
+aire('Codo',34,13,0,36,17,2.4,True); aire('Rellano',36,6,0,60,20,3.4)
+solido(46,6,0,60,20,.9); escalera('x+',44.5,9.4,46,16.6,0,.9,5)
+solido(45.75,6,0,46,9.4,1.95); solido(45.75,16.6,0,46,20,1.95)
+pilar(41,10.2,0,3.4,.9); solido(36,6,0,38.6,8.4,3.4); solido(52,6,.9,53,12.2,3.4); solido(52,16,.9,53,20,3.4); solido(52,12.2,3,53,16,3.4)
+luz(3.4,64,(39.5,15),(48.5,13),(56.5,12)); luz(3.4,64,(44,8),(56.5,18),on=False)
+aire('Sur',38.5,20,0,41.5,22,2.4,True); aire('Sur',38.5,22,0,61,25.4,2.4); aire('Sur',56.4,25.4,0,60,28,2.4,True)
+for x in (43.5,48,52.5): solido(x,22,0,x+.8,22.5,2.4); solido(x,24.9,0,x+.8,25.4,2.4)
+luz(2.4,44,(58.5,24)); luz(2.4,44,(40,24)); luz(2.4,44,(50,24),on=False)
+
+# 6 · Casa: un piso normal. Su ventana da a una pared.
+aire('Rellano',60,11,.9,63.8,12.6,3.2,True); aire('Casa',64,11,.9,91.8,12.6,3.4); puerta('Casa','x',11.8,63.8,.9)
+aire('Casa',66,4,.9,75,10.8,3.4); aire('Casa',78,4,.9,84,10.8,3.4); aire('Casa',66,12.8,.9,73,18.4,3.4)
+puerta('Casa','y',70.5,10.8,.9,False); puerta('Casa','y',80.4,10.8,.9); puerta('Casa','y',69,12.6,.9,False); puerta('Casa','x',11.8,91.8,.9)
+aire('Falso',66.5,2.4,.9,74.5,3.6,3.4); ventana('Casa','y',69.2,71.8,3.6,4,1.8,3.0,3,2)
+luz(3.4,52,(70.5,3)); luz(3.4,20,(87.5,11.8)); luz(2.9,10,(71,66)); luz(3.4,24,(76.5,11.8)); luz(3.4,16,(66.5,11.8)); luz(2.3,10,(77,75.5)); luz(2.2,8,(56.5,75.5))
+
+# 7 · Patio: se sale por el portal a una calle. La calle también está dentro.
+aire('Patio',92.3,2,0,122,24,8); aire('Fachada',92,2,0,92.3,24,8); aire('Calzada',102,2,-.15,109,24,0)
+solido(92,10.4,0,93.4,13.2,.9,'Acera'); escalera('x-',93.4,10.4,94.6,13.2,0,.72,4,'Acera')
+FACHADA=[]
+for p in range(3):
+    for y in (3.4,6.7,15,18.3,21.1):
+        z=1.35+p*2.3
+        aire('Fachada',91.72,y,z,92,y+1.5,z+1.35,True); FACHADA.append((y,z,p))
+luz(8,150,(114.5,18)); luz(8,150,(98,8),(98,18),(106,12),(114.5,6),on=False)
+aire('Tubo',104,24,0,107,30,2.5); luz(2.5,34,(105.5,28),rot=True); luz(2.6,14,(87.8,48.5))
+
+# 8 · Cruce y escalera oscura que sube.
+aire('Cruce',86,38,0,92,50,2.6); aire('Cruce',84,40.4,0,86,44,2.4,True); solido(86,38,0,87.2,39.8,2.6); solido(90.6,46.5,0,92,50,2.6)
+luz(2.6,52,(89.5,42.5))
+aire('Subida',86.5,50,0,88.9,56.5,5.7); escalera('y+',86.5,50.9,88.9,56.5,0,3.3,19)
+aire('Altos',84,56.5,3.3,88.9,62.5,5.7); aire('Altos',44,58.5,3.3,84,62.5,5.7)
+for x in (48,55,62,69,76): ventana('Altos','y',x,x+3.4,58,58.5,4.2,5.4,5,2)
+for x in (53,67,81): solido(x,58.5,3.3,x+.6,59.1,5.7); solido(x,61.9,3.3,x+.6,62.5,5.7); solido(x,59.1,5.4,x+.6,61.9,5.7)
+aire('Bajada',38.6,59,0,44,61.4,5.7); aire('Bajada',38,59,0,38.6,61.4,2.3,True); escalera('x+',38.8,59,44,61.4,0,3.3,19)
+luz(5.7,44,(86.5,60.5)); luz(5.7,9,(58,60.5),(72,60.5),(48,60.5))
+
+# 9 · Columnata: arcos hondos y una trama de pilares que se apaga hacia el este.
+aire('Columnata',46,60,0,84,72,2.9)
+for x in (50,57,64,71,78): arco('Columnata','y',x,58,60,2.6,1.36)
+for x in (50.5,55.3,60.1,64.9,69.7,74.5,79.3):
+    for y in (63.8,68.2): pilar(x,y,0,2.9,.95)
+aire('Columnata',40,66.6,0,46,70,2.5,True); solido(82.6,60,0,84,65,2.9)
+luz(2.9,58,(48.5,66),(57.5,66),(62.5,66)); luz(2.9,58,(67.5,66),(72,66),(77,66),(52.5,70),on=False)
+
+# 10 · Medias: planta abierta cortada a media altura. Uno de los recintos no tiene entrada.
+aire('Medias',8,66,0,40,94,2.75); aire('Penumbra',31,64,0,35,66,2.4,True)
+aire('Largo',5,70,0,8,73,2.3,True); aire('Largo',5,88,0,8,91,2.3,True)
+for b in ((12,70.6,20.2,70.85),(19.95,70.85,20.2,75.4),(24,80,29,80.25),(24,84.25,29,84.5),(24,80.25,24.25,84.25),(28.75,80.25,29,84.25),
+          (13.5,90.8,26.2,91.05),(13.5,86.4,13.75,90.8),(17.6,86.4,17.85,90.8),(21.7,86.4,21.95,90.8),(25.95,86.4,26.2,90.8)): solido(b[0],b[1],0,b[2],b[3],1.15)
+solido(29.6,69.4,0,33.4,71.8,2.75); solido(33.4,69.4,0,34.4,76.2,2.75); solido(14.6,78.6,0,15.8,84,2.75); solido(15.8,78.6,0,20,79.3,2.75)
+solido(8,76.2,2.42,33.4,76.9,2.75); solido(33.5,84,0,40,85.4,2.75); solido(33.5,85.4,0,34.3,89.6,2.75)
+for x,y in ((11,79.8),(23,76.55),(36.6,79.6),(30.6,90.4),(11,85.6)): pilar(x,y,0,2.75,.6)
+luz(2.75,56,(10.5,68),(16.5,73),(24.5,73.5),(12.5,82),(22,82.5),(19.5,88.5),(31.5,79),(28.5,88)); luz(2.75,56,(24.5,68.5),(37.5,73),(37.5,90),(31.5,92.5),(10.5,92),on=False)
+
+# 11 · Piscina seca, detrás de un pasillo sin luz.
+aire('Columnata',55.4,72,0,58,78,2.2,True); aire('Piscina',46,78,0,66,96,3.6); aire('Piscina',50,83,-1.44,62,92.5,0)
+escalera('x+',59.6,83,62,86,-1.44,0,8,'Suelo')
+for y in (80.4,94.4):
+    for x in (49,63): pilar(x,y,0,3.6,.7)
+luz(3.6,66,(52.5,87.5),(59,87.5),frio=True); luz(3.6,66,(52.5,80.5),(59.5,94.5),on=False,frio=True)
+
+# 12 · Lámparas: muchas iguales, encendidas para nadie.
+aire('Columnata',75.5,72,0,78.4,78,2.3,True); aire('Lamparas',72,78,0,96,96,3.0)
+for x in (72,95.4): solido(x,86.4,0,x+.6,87.6,3)
+aire('Este',96,85.4,0,100,88.6,2.4,True); aire('Este',100,60,0,103,90,2.4)
+for y in (66,72,80): solido(100,y,0,100.35,y+.6,2.4); solido(102.65,y,0,103,y+.6,2.4)
+luz(2.4,44,(101.5,63.5),rot=True); luz(2.4,24,(101.5,70),(101.5,78),(101.5,84),rot=True)
+# Pasillo menguante: parece largo porque se encoge.
+x=103
+for k,(w,h) in enumerate(((3,2.4),(2.55,2.26),(2.15,2.14),(1.8,2.04),(1.5,1.96))): aire('Menguante',x,75.5-w/2,0,x+3.1,75.5+w/2,h); x+=3.1
+luz(1.96,15,(116.75,75.5))
+
+# 13 · Pozos: el suelo empieza a hundirse a cuadros y termina por faltar. Abajo hay salida.
+aire('Pozos',92.5,30,0,118,60,3.2); aire('Cruce',92,40.4,0,92.5,44,2.4,True)
+aire('Bajo',94,42.6,-3,114.6,58.4,-1)
+for i in range(4):
+    for j in range(5):
+        x,y=95+5*i,33+5.2*j; aire('Pozos',x,y,(-.3,-.6,-1,-1,-1)[j],x+3.6,y+3.6,0)
+        if j==1: solido(x,y,-.6,x+3.6,y+.7,-.3)
+for i in range(3):
+    for j in range(2): solido(98.6+5*i,47+5.2*j,-3,100+5*i,48.6+5.2*j,-1)
+aire('Bajo',77,46.8,-3,94,49.2,-.8,True)
+luz(3.2,70,(99.5,32),(109.5,37.5),(99.5,42.5),(104.5,53)); luz(3.2,70,(109.5,48),(114.5,58.5),(94.5,58.5),(114.5,32),on=False)
+
+# Refuerzos: los grupos claros se ven desde lejos y dejan entre medias tramos en penumbra
+luz(2.8,50,(22.5,11),(8.5,14)); luz(2.7,50,(13.5,30.5),(18.5,30),(25.5,42),(16.5,47),(9.5,59),(18.5,52.5),(25.5,52),(25.5,25.5))
+luz(6,100,(58.5,52),(58.5,38),(74,52),(66.5,45)); luz(2.9,44,(41.5,46),(56,29.5),(70,29.5),(82,55))
+luz(2.9,52,(52.5,62),(57.5,62),(48.5,70),(57.5,70),(53,66),(68,62)); luz(2.75,52,(37.5,68),(17,68),(31,74),(22,79.5),(10.5,77),(16,85),(26.5,82.3),(31.5,85),(37.5,82),(22,92.6))
+luz(3.2,62,(94,37.5),(104.5,32),(109.5,32),(116.5,45),(94,55),(109.5,58.8),(99.5,58.8)); luz(3.4,56,(39.5,8.8),(49,17.5),(56.5,8)); luz(2.4,40,(46,24),(54.5,24))
+luz(-1,30,(96.7,47.8),(106.7,53)); luz(-.8,24,(86,48)); luz(8,130,(98,8),(106,12)); luz(2.6,46,(88.8,40)); luz(3.6,60,(48.5,87),(63.5,86),frio=True)
+
+# Vistas de control (ojo, objetivo)
+VISTAS=dict(Masas=((18.7,23.6,1.61),(20,42,1.2)),Tarima=((20.6,50,1.61),(10,57,1.3)),Entrada=((8.6,8.4,1.61),(22,17,1.2)),Largo=((3.5,15.5,1.61),(3.5,60,1.3)),Penumbra=((33,28,1.61),(38,46,1.4)),
+ Ventana=((36.4,37.6,1.61),(56,44,-.6)),Hondo=((46.3,33.6,1.61),(66,50,-.6)),Sillas=((73,52.5,-1.39),(50,45,-1.6)),Muro=((54.6,46.9,-1.39),(48,45,-1.3)),
+ Altos=((52,60.8,4.91),(80,59.6,4.6)),Mirador=((63.7,59.4,4.91),(60,46,-2.5)),Rellano=((37.5,16.5,1.61),(56,11.5,1.6)),Casa=((65,11.8,2.51),(91,11.8,2.3)),
+ Salon=((74.3,10,2.51),(68.5,4,1.7)),Dormitorio=((83.4,10.2,2.51),(79,4.6,1.5)),Portal=((93.5,11.8,2.51),(110,16,1.2)),Patio=((116,19.5,1.61),(92,10,3.2)),
+ Cruce=((91.3,39,1.61),(87.4,52,1.9)),Columnata=((48,61.5,1.61),(76,67.5,1.2)),Arcos=((60.5,67,1.61),(56,56,1.2)),Medias=((9.2,67.4,1.61),(30,84,1)),Recinto=((22,85.9,1.61),(27,81.6,.6)),
+ Piscina=((51.5,79.5,1.61),(60,90,-.6)),Lamparas=((73,79,1.61),(90,91,1.2)),Resplandor=((77,65.4,1.61),(77,80,1.3)),Menguante=((101.2,75.5,1.61),(118,75.5,1.0)),
+ Pozos=((94,31.3,1.61),(110,52,-.4)),Bajo=((97,45,-1.39),(112,56,-1.6)),Galeria=((92.5,48,-1.39),(77,48,-1.6)),Escalon=((87.7,49.4,1.61),(87.7,57,4.2)))
+DESTINOS=dict(Masas=(14,46.5,0),Tarima=(12,56,.54),Pasillo=(3.5,92,0),Penumbra=(35,30,0),PaseoHondo=(43,45,0),Fondo=(56,38,-3),EscaleraEste=(76.2,54,-.5),Altos=(65,60.5,3.3),Bajada=(37,60.2,0),Rellano=(56,14,.9),Salon=(73,8,.9),
+ Dormitorio=(82,9,.9),Cocina=(70,14,.9),Patio=(115,12,0),Tubo=(105.5,27,0),Columnata=(66,66,0),Medias=(22,84,0),Piscina=(56,88,-1.44),Lamparas=(76,82,0),Menguante=(116,75.5,0),Pozos=(94,50,0),Bajo=(97,50,-3),Cruce=(88,45,0))
+
+_l={}
+for L in LUCES:
+    k=(round(L['x']),round(L['y']),L['z']); _l[k]=L if k not in _l or L['on'] else _l[k]
+LUCES[:]=_l.values()

@@ -80,3 +80,7 @@ Desktop.ini
 
 # Datos binarios de los modelos glTF de Poly Haven (necesarios para regenerar)
 !Blender/Recursos/PolyHaven/**/*.bin
+
+# Copia de intercambio: es idéntica a Assets/Backrooms20 y se regenera con backrooms.py -- unity
+/Blender/Revision20/Intercambio/
+/Blender/Revision20/Vistas/

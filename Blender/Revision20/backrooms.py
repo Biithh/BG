@@ -1,0 +1,209 @@
+# Cartógrafo · Revisión 20 · Backrooms de planta abierta, trazados a mano (Blender 4.4)
+# Uso: blender -b -P Blender/Revision20/backrooms.py -- [unity] [rapido] [vista1 vista2 ...]
+# mapa.py contiene el plano, volumen.py lo convierte en superficies y piezas.py aporta materiales y muebles.
+from pathlib import Path
+import sys
+AQUI=Path(__file__).resolve().parent; sys.path.insert(0,str(AQUI)); sys.dont_write_bytecode=True
+exec(compile((AQUI/'piezas.py').read_text(encoding='utf8'),str(AQUI/'piezas.py'),'exec'))
+import mapa
+V=mapa.V.construir()
+M.update({'Rodapie':mat_plain('Rodapie',(.36,.32,.165),.6),'Bordillo':mat_plain('Bordillo',(.42,.41,.38),.85),
+          'Persiana':mat_plain('Persiana',(.50,.47,.38),.55),'Cristal':mat_plain('Cristal',(.012,.014,.016),.08),
+          'VentanaLuz':mat_plain('VentanaLuz',(.9,.7,.4),.5,emit=(1,.66,.30),estr=2.2),
+          'Acera':mat_pbr('Acera','herringbone_concrete_tile',1.6),'Asfalto':mat_pbr('Asfalto','garage_floor',3.2),'Revoco':mat_pbr('Revoco','concrete_floor_worn_001',4.5)})
+FLAT.update(('Rodapie','Bordillo','Persiana','Cristal','VentanaLuz','Acera','Asfalto','Revoco'))
+
+# ------------------------------------------------------------- superficies
+def cara(clave,ax,c,ring,sg,verts):
+    if clave not in GEO: GEO[clave]=bmesh.new()
+    bm=GEO[clave]; u,v=(ax+1)%3,(ax+2)%3
+    def vv(p):
+        q=[0,0,0]; q[ax]=c; q[u],q[v]=p; k=(clave,ax,sg,round(c,4),p)
+        if k not in verts: verts[k]=bm.verts.new(q)
+        return verts[k]
+    r=[vv(p) for p in ring]
+    if len(r)==4: bm.faces.new(r[::sg]); return
+    xs=[p[0] for p in ring]; ys=[p[1] for p in ring]; o=vv(((min(xs)+max(xs))/2,(min(ys)+max(ys))/2))
+    for n in range(len(r)): bm.faces.new((o,r[n],r[(n+1)%len(r)])[::sg])
+verts={}; nc=0
+for z,m,ax,sg,c,ring in V.caras(): cara((m,1000+z,0),ax,c,ring,sg,verts); nc+=1
+print('Caras',nc,'rejilla',V.g.shape)
+from volumen import Volumen
+con=[z['n'] for z in V.zonas if z['rodapie']]
+for lista,mat in ((V.molduras(0,.09,.014,con),'Rodapie'),(V.molduras(.86,.93,.018,['Largo','Penumbra','Sur','Este']),'Rodapie')):
+    R_=Volumen(); R_.zona('x')
+    if not lista: continue
+    lo=[min(b[i] for b in lista)-1 for i in range(3)]; hi=[max(b[i+3] for b in lista)+1 for i in range(3)]
+    R_.aire('x',*lo,*hi)
+    for b in lista: R_.solido(*b)
+    vs={}
+    for z,m,ax,sg,c,ring in R_.construir().caras():
+        if ring[0][0]<lo[(ax+1)%3]+.5 or c in (lo[ax],hi[ax]): continue
+        cara((mat,2000+int((c if ax==0 else ring[0][0] if ax==2 else ring[0][1])//24),int((c if ax==1 else ring[0][1] if ax==2 else ring[0][0])//24)),ax,c,ring,sg,vs)
+
+# --------------------------------------------- arcos, puertas y ventanas interiores
+for zona,eje,c,p0,p1,r,arr,hi in mapa.ARCOS:
+    z=V.id[zona]-1; clave=(V.zonas[z]['pared'],1000+z,0); n=48
+    F=frame(c,p0) if eje=='y' else frame(p0,c,0,-math.pi/2)@Matrix.Scale(-1,4,(1,0,0))
+    def forma(b):
+        prev=None
+        anillos=[]
+        for i in range(n+1):
+            t=math.pi*i/n; x=r*math.cos(t); h=arr+r*math.sin(t)
+            ring=[b.verts.new((x,y,k)) for y,k in ((0,h),(p1-p0,h),(p1-p0,hi),(0,hi))]
+            if prev:
+                for j in range(4): b.faces.new((prev[j],prev[(j+1)%4],ring[(j+1)%4],ring[j])).smooth=j==0
+            prev=ring; anillos.append(ring)
+        b.faces.new(anillos[0]); b.faces.new(anillos[-1])
+    t_=bmesh.new(); forma(t_); bmesh.ops.transform(t_,matrix=F,verts=t_.verts); bmesh.ops.recalc_face_normals(t_,faces=t_.faces)
+    bmesh.ops.split_edges(t_,edges=[e for e in t_.edges if len({f.smooth for f in e.link_faces})>1])
+    me=bpy.data.meshes.new('t'); t_.to_mesh(me); t_.free(); GEO[clave].from_mesh(me); bpy.data.meshes.remove(me)
+for eje,c,p,z,hoja in mapa.PUERTAS:
+    F=frame(c,p,z) if eje=='y' else frame(p,c,z,math.pi/2)
+    doorway(F,None)
+    if hoja: door_leaf(F)
+for eje,a,b,p0,p1,z0,z1,nx,nz in mapa.VENTANAS:
+    F=frame((a+b)/2,(p0+p1)/2,0) if eje=='y' else frame((p0+p1)/2,(a+b)/2,0,math.pi/2); w=b-a; d=p1-p0
+    part('Yeso',F,(0,0,z0+.02),(w+.16,d+.12,.04),.006); part('Yeso',F,(0,0,z1-.025),(w,.09,.05),.004)
+    for s in (-1,1): part('Yeso',F,(s*(w/2-.025),0,(z0+z1)/2),(.05,.09,z1-z0),.004)
+    for i in range(1,nx): part('Yeso',F,(-w/2+w*i/nx,0,(z0+z1)/2),(.035,.05,z1-z0),.003)
+    for i in range(1,nz): part('Yeso',F,(0,0,z0+(z1-z0)*i/nz),(w,.05,.035),.003)
+
+# ----------------------------------------------------------------- objetos
+def a_cota(z,fn):
+    """Ejecuta fn y sube todo lo que haya creado."""
+    v0={k:len(b.verts) for k,b in GEO.items()}; c0,p0,o0=len(COLL),len(POINTS),len(PH_OBJS); fn()
+    for k,b in GEO.items():
+        for q in list(b.verts)[v0.get(k,0):]: q.co.z+=z
+    for q in COLL[c0:]: q[2]+=z
+    POINTS[p0:]=[(x,y,h+z,w,c) for x,y,h,w,c in POINTS[p0:]]
+    for o in PH_OBJS[o0:]: o.matrix_world=Matrix.Translation((0,0,z))@(o.matrix_world if o.parent or o.name.split('.')[0] not in ('Sofa','Colchon') else o.matrix_basis)
+# Hondo: cincuenta y tantas sillas atentas a una pared vacía. Una se ha girado.
+def publico():
+    for i in range(7):
+        for j in range(8):
+            x,y=57.1+1.5*i,42.6+1.32*j
+            if any(abs(x-a)<1 and abs(y-b)<1 for a in (62.5,70) for b in (41,49)) or (i,j)==(5,6): continue
+            silla(x,y,-math.pi/2 if (i,j)==(2,5) else math.pi/2)
+a_cota(-3,publico)
+# Recinto sin entrada
+office_chair(26.7,82.1,2.4); COLL.append([26.7,82.1,.5,.66,.66,1])
+# Una figura junto a la ventana alta: desde abajo parece alguien
+mannequin(74.2,59.3,math.pi,3.3)
+# Cruce: un sofá que mira a la escalera a oscuras
+sofa(90.6,45.2,math.pi*.5,k='TerciopeloOcre',seats=2)
+# Piscina
+a_cota(-1.44,lambda:silla(52.2,87.8,-math.pi/2))
+# Lámparas en trama exacta, con un claro en el centro
+for i in range(8):
+    for j in range(6):
+        if i in (3,4) and j in (2,3): continue
+        x,y=74.9+2.6*i,80.4+2.6*j
+        floor_lamp(x,y,(i,j)!=(6,1)); COLL.append([x,y,.84,.35,.35,1.68])
+# Menguante: la silla del fondo es pequeña
+ph('plastic_monobloc_chair_01',117.6,75.5,math.pi/2,s=.62)
+# Casa
+def casa():
+    box('Alfombra',68.6,5.6,0,72.6,8.2,.012)
+    sofa(70.6,9.9-.2,math.pi,k='Pana'); coffee_table(69.9,6.9,71.3,7.6); ph('ArmChair_01',67.3,7.4,-math.pi/2+.2,hmax=.9)
+    floor_lamp(67.2,9.9); COLL.append([67.2,9.9,.84,.35,.35,1.68]); ph('television_02',73.9,5.0,.65,z=.0); ph('potted_plant_01',67,4.7,0)
+    bed(82.9,6.4,math.pi/2*0); ph('drawer_cabinet',78.6,8,-math.pi/2)
+    ph('round_wooden_table_01',69.4,15.8,0); silla(68.3,15.8,-math.pi/2); silla(70.5,15.8,math.pi/2)
+a_cota(.9,casa); POINTS.append((69.4,15.8,3.1,26,(1,.80,.52))); POINTS.append((81,7.4,2.6,85,(1,.8,.55)))
+# Patio: coche, farola y banco. Fachada con persianas y una sola ventana encendida.
+a_cota(-.15,lambda:ph('covered_car',107.4,17.6,0)); street_lamp(100.6,6.6,-math.pi/2,4.2); ph('painted_wooden_bench',100.2,19.2,-math.pi/2,hmax=.6); ph('metal_trash_can',100.9,21.6,0)
+for n,(y,z,p) in enumerate(mapa.FACHADA):
+    enc=n==8; F=frame(92,y+.75,z,-math.pi/2)
+    part('VentanaLuz' if enc else 'Cristal',F,(0,-.24,.675),(1.5,.02,1.35))
+    for s in (-1,1): part('Marfil',F,(s*.72,-.2,.675),(.06,.05,1.35),.004)
+    part('Marfil',F,(0,-.2,.675),(.05,.05,1.35),.004); part('Bordillo',F,(0,.02,-.03),(1.7,.36,.06),.006)
+    baja=(1,.55,.3,1,.8,1,.2,1,.25,.7,1,1,.45,1,.6)[n]
+    part('Persiana',F,(0,-.13,1.35-1.35*baja/2),(1.5,.03,1.35*baja),.004)
+    if enc: POINTS.append((92.6,y+.75,z+.6,16,(1,.68,.36)))
+for z in (3.3,5.6): part('Bordillo',frame(92.3,13,z),(0.02,0,0),(.12,22,.14),.01)
+for y,h in ((9.9,2.2),(13.7,2.2)): pass
+# Detalles escasos en las paredes amarillas
+for o,x,s_,l in (('v',5,51,-1),('h',26 if 0 else 6,20.4,1),('v',38,36,-1),('h',66,30,1),('v',40,87,-1)): outlet(o,x,s_,l)
+
+# ------------------------------------------------------------- luminarias
+LIGHTS=[]
+for L in mapa.LUCES:
+    w,d=(.5,1.) if L['rot'] else (1.,.5); f=lambda v,l:math.floor(v/.5)*.5+(.25 if l==.5 else 0)
+    x,y,z=f(L['x'],w),f(L['y'],d),L['z']
+    assert V.en(x,y,z-.1)>0 and V.en(x,y,z+.05)==0,('luminaria mal colgada',L)
+    a,b=w/2,d/2
+    for s in (-1,1):
+        box('Marco',x-a-.03,y+s*(b+.015)-.015,z-.05,x+a+.03,y+s*(b+.015)+.015,z); box('Marco',x+s*(a+.015)-.015,y-b,z-.05,x+s*(a+.015)+.015,y+b,z)
+    box(('DifusorFrio' if L['frio'] else 'Difusor') if L['on'] else 'Apagado',x-a,y-b,z-.035,x+a,y+b,z-.03)
+    LIGHTS.append(dict(L,x=x,y=y,w=w,d=d))
+objs=finish()
+for k in ('Difusor','DifusorFrio','Panel','VentanaLuz'):
+    for o in objs.get(k,[]): o.visible_diffuse=False; o.visible_shadow=False
+def area(x,y,z,w,d,power,col):
+    ld=bpy.data.lights.new('Luz','AREA'); ld.shape='RECTANGLE'; ld.size=w; ld.size_y=d; ld.energy=power; ld.color=col; ld.spread=math.radians(150)
+    o=bpy.data.objects.new('Luz',ld); o.location=(x,y,z); S.collection.objects.link(o)
+for L in LIGHTS:
+    if L['on']: area(L['x'],L['y'],L['z']-.06,L['w'],L['d'],L['watts'],(.84,.95,1) if L['frio'] else (1,.95,.76))
+for x,y,z,pw,col in POINTS:
+    ld=bpy.data.lights.new('Punto','POINT'); ld.energy=pw*(.60 if 72<x<96 and y>78 else 1); ld.color=col; ld.shadow_soft_size=.1
+    o=bpy.data.objects.new('Punto',ld); o.location=(x,y,z); S.collection.objects.link(o)
+bpy.context.view_layer.update()
+world=bpy.data.worlds.new('W'); S.world=world; world.use_nodes=True
+next(n for n in world.node_tree.nodes if n.type=='BACKGROUND').inputs['Color'].default_value=(0,0,0,1)
+S.render.engine = 'CYCLES'
+cy = S.cycles
+prefs = bpy.context.preferences.addons['cycles'].preferences
+for dev in ('OPTIX', 'CUDA'):
+    try:
+        prefs.compute_device_type = dev; prefs.get_devices()
+        if any(d.type == dev for d in prefs.devices):
+            for d in prefs.devices: d.use = d.type == dev
+            cy.device = 'GPU'; print('Dispositivo', dev); break
+    except TypeError: pass
+cy.samples = 24 if QUICK else 96
+cy.use_adaptive_sampling = True; cy.adaptive_threshold = .02
+cy.use_denoising = True
+try: cy.denoiser = 'OPENIMAGEDENOISE'
+except TypeError: pass
+cy.max_bounces = 8; cy.diffuse_bounces = 5; cy.glossy_bounces = 3; cy.transmission_bounces = 6
+cy.sample_clamp_indirect = 8
+S.render.resolution_x, S.render.resolution_y = (640, 360) if QUICK else (1600, 900)
+S.view_settings.view_transform = 'AgX'
+try: S.view_settings.look = 'AgX - Medium High Contrast'
+except TypeError: pass
+S.view_settings.exposure = .3
+# composición: halo suave de las luminarias y viñeta
+S.use_nodes = True; ct = S.node_tree
+rl = next(n for n in ct.nodes if n.type == 'R_LAYERS'); comp = next(n for n in ct.nodes if n.type == 'COMPOSITE')
+gl = ct.nodes.new('CompositorNodeGlare'); gl.glare_type = 'FOG_GLOW'; gl.quality = 'MEDIUM'; gl.threshold = 2.0; gl.mix = -.75; gl.size = 7
+ld = ct.nodes.new('CompositorNodeLensdist'); ld.inputs['Dispersion'].default_value = .001; ld.inputs['Distortion'].default_value = -.01
+ct.links.new(rl.outputs['Image'], gl.inputs['Image']); ct.links.new(gl.outputs['Image'], ld.inputs['Image'])
+em = ct.nodes.new('CompositorNodeEllipseMask'); em.width = .95; em.height = .95
+bl = ct.nodes.new('CompositorNodeBlur'); bl.use_relative = True; bl.factor_x = bl.factor_y = .25; bl.filter_type = 'GAUSS'
+ct.links.new(em.outputs['Mask'], bl.inputs['Image'])
+vg = ct.nodes.new('CompositorNodeMixRGB'); vg.blend_type = 'MULTIPLY'; vg.inputs[0].default_value = .45
+ct.links.new(bl.outputs['Image'], vg.inputs[2])
+ct.links.new(ld.outputs['Image'], comp.inputs['Image'])  # la viñeta se hace en Unity
+
+cam_d = bpy.data.cameras.new('Ojo'); cam_d.sensor_fit = 'VERTICAL'; cam_d.angle_y = math.radians(62)
+cam_d.dof.use_dof = False; cam_d.dof.aperture_fstop = 9
+cam = bpy.data.objects.new('Ojo', cam_d); S.collection.objects.link(cam); S.camera = cam
+EYE = 1.61
+def look_at(p, t):
+    d = Vector(t) - Vector(p)
+    cam.location = p; cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+
+VIEWS=mapa.VISTAS
+prev,ruta=V.alcance(mapa.SPAWN,COLL); RUTAS=[]; fallos=[]
+for n,p in mapa.DESTINOS.items():
+    r=ruta(p)
+    if r is None: fallos.append(n)
+    else: RUTAS.append(dict(n=n,p=[r[i] for i in range(0,len(r),2)]+[r[-1]]))
+print('No se llega a:',fallos)
+ZONAS=[dict(n=z['n'],cajas=z['cajas']) for z in V.zonas]
+(HERE/'layout.json').write_text(json.dumps(dict(views=VIEWS,colliders=COLL,lights=LIGHTS),default=list))
+bpy.ops.wm.save_as_mainfile(filepath=str(HERE/'Backrooms.blend'))
+exec(compile((AQUI/'exportar.py').read_text(encoding='utf8'),str(AQUI/'exportar.py'),'exec'))
+if 'unity' in ARGS: export_unity()
+for k in [a for a in ARGS if a in VIEWS]:
+    look_at(*VIEWS[k]); S.render.filepath=str(OUT/(k+'.png')); bpy.ops.render.render(write_still=True)
