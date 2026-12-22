@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using UnityEngine;
 
-// Sistema de misiones, de momento sin interfaz. Lee Resources/Misiones/<nivel>.json,
+// Sistema de misiones. Se eligen en el tablero de la Sala 0 (Tablero.cs). Lee Resources/Misiones/<nivel>.json,
 // sigue una misión activa cada vez y guarda el progreso en persistentDataPath.
 // Las misiones dicen qué investigar, no dónde está: no hay marcadores, ni tiempo límite,
 // ni castigo por desviarse. Incumplir una restricción solo reinicia el paso en curso.
@@ -39,6 +39,15 @@ public class Misiones : MonoBehaviour
     public int PasoActual { get; private set; }
     public event Action<Mision> AlCompletar;
     public event Action<Mision, int> AlAvanzar;
+    public IReadOnlyList<Paso> Pasos => pasos;
+    public bool Completada(string id) => estado.completadas.Contains(id);
+    public int Completadas => estado.completadas.Count;
+    public bool Listo => lista != null;
+
+    // Llamadas desde el tablero.
+    public void Aceptar(Mision m) { if (m != null && !Completada(m.id) && m != Activa) Activar(m); }
+    public void Abandonar() { if (Activa != null) { Debug.Log("[Misiones] Abandonada " + Activa.id); Activar(null); } }
+    public void Reiniciar() { estado = new Guardado(); Activar(null); Debug.Log("[Misiones] Progreso borrado"); }
 
     Explorador15 ex; Nivel0Sonido sonido; Light linterna; Camera ojos; Puerta15[] puertas;
     List<Paso> pasos;
@@ -70,7 +79,8 @@ public class Misiones : MonoBehaviour
         lista = JsonUtility.FromJson<Archivo>(txt.text).misiones;
         try { if (File.Exists(RutaGuardado)) estado = JsonUtility.FromJson<Guardado>(File.ReadAllText(RutaGuardado)) ?? new Guardado(); } catch { estado = new Guardado(); }
         anterior = transform.position;
-        Activar(lista.FirstOrDefault(m => m.id == estado.activa && !estado.completadas.Contains(m.id)) ?? Siguiente(null));
+        // Sin encargo hasta que se acepta uno en el tablero (o el que quedó guardado a medias).
+        Activar(lista.FirstOrDefault(m => m.id == estado.activa && !estado.completadas.Contains(m.id)));
     }
 
     Mision Siguiente(Mision desde)
@@ -93,7 +103,7 @@ public class Misiones : MonoBehaviour
             if (m.volverAlInicio) pasos.Add(new Paso { tipo = "Llegar", texto = "Volver a la entrada", zona = ZonaInicio });
             Debug.Log("[Misiones] Nueva misión " + m.id + " (" + m.dificultad + ") " + m.titulo + ": " + m.briefing);
         }
-        else Debug.Log("[Misiones] Todas las misiones de " + nivel + " completadas");
+        else Debug.Log(estado.completadas.Count >= lista.Length ? "[Misiones] Todas las misiones de " + nivel + " completadas" : "[Misiones] Sin misión activa: se elige en el tablero");
         estado.activa = m?.id;
         ReiniciarPaso();
         Guardar();
@@ -108,7 +118,7 @@ public class Misiones : MonoBehaviour
     void Update()
     {
         if (Input.GetKeyDown(KeyCode.F9)) Activar(Siguiente(Activa));
-        if (Input.GetKeyDown(KeyCode.F8)) { estado = new Guardado(); Activar(lista[0]); }
+        if (Input.GetKeyDown(KeyCode.F8)) Reiniciar();
         float dt = Time.deltaTime;
         var d = transform.position - anterior; d.y = 0; anterior = transform.position;
         velocidad = dt > 0 ? d.magnitude / dt : 0;
@@ -132,7 +142,7 @@ public class Misiones : MonoBehaviour
                 estado.completadas.Add(hecha.id);
                 Debug.Log("[Misiones] Completada " + hecha.id + " " + hecha.titulo + " (" + estado.completadas.Count + "/" + lista.Length + ")");
                 AlCompletar?.Invoke(hecha);
-                Activar(Siguiente(hecha));
+                Activar(null);
             }
             else Guardar();
         }

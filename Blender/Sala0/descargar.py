@@ -28,3 +28,12 @@ for m in MOD:
     for rel, inc in g.get("include", {}).items():
         bajar(inc["url"], os.path.join(base, rel))
     print("mod", m, flush=True)
+# Texturas 4K de la mesa de trabajo (mesa.py): se ven de cerca.
+for m in ["metal_office_desk", "classic_laptop", "desk_lamp_arm_01"]:
+    f = json.loads(get("https://api.polyhaven.com/files/" + m))
+    g = f["gltf"]["4k"]["gltf"]
+    base = os.path.join(DEST, "mod4k", m)
+    bajar(g["url"], os.path.join(base, os.path.basename(g["url"])))
+    for rel, inc in g.get("include", {}).items():
+        bajar(inc["url"], os.path.join(base, rel))
+    print("mod4k", m, flush=True)

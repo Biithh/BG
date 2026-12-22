@@ -341,26 +341,19 @@ def importar(nombre, pos, rot=0.0, escala=1.0):
         if o.parent is None: o.parent = raiz
     raiz.location = pos; raiz.rotation_euler.z = math.radians(rot); raiz.scale = (escala,) * 3
     return raiz
-importar("metal_office_desk", (5.55, -2.6, 0), -90)
-importar("classic_laptop", (5.5, -2.7, .79), -75)
+# La mesa de trabajo (aparatos, portátil, flexo y sus cables) está en mesa.py y se exporta aparte con mesa_juego.py.
 importar("medical_box", (6.2, -1.2, 0), 60)
-importar("boombox", (6.3, -5.4, 0), -70, .85)
+importar("boombox", (6.52, -5.15, .134), -90, .85)
 importar("korean_fire_extinguisher_01", (-6.2, -.55, 0), 15)
 importar("metal_jerrycan", (-5.55, -.7, 0), -10)
 importar("metal_toolbox", (-4.95, -.85, 0), 25)
 importar("cardboard_box_01", (6.3, -4.3, 0), 12)
 importar("cardboard_box_01", (6.35, -4.35, .34), 40, .9)
 
-# Equipos de laboratorio sobre la mesa (cajas con frontal, mandos y pantalla)
-for k, (y, w, h) in enumerate([(-3.25, .42, .2), (-1.95, .5, .26), (-1.95, .46, .16)]):
-    z0 = .79 + (.26 if k == 2 else 0)
-    caja("Equipo%d" % k, 5.25, y - w / 2, z0, 5.75, y + w / 2, z0 + h, M["equipo"], .006)
-    caja("Frontal%d" % k, 5.235, y - w / 2 + .02, z0 + .02, 5.25, y + w / 2 - .02, z0 + h - .02, M["frente"])
-    caja("Display%d" % k, 5.228, y - w / 2 + .05, z0 + h * .45, 5.236, y - w / 2 + .05 + w * .35, z0 + h - .04, M["pantalla"])
-    for i in range(4):
-        cilindro("Mando%d_%d" % (k, i), (5.235, y + w * (-.05 + .12 * i), z0 + h * .35), (5.21, y + w * (-.05 + .12 * i), z0 + h * .35), .012, M["remache"], 12)
-for k in range(6):
-    cable_curvo("CableMesa%d" % k, [(5.4, -3.6 + k * .4, .8), (5.05, -3.4 + k * .35, .35), (4.7 + random.uniform(-.4, .3), -4 + k * .55, .015), (3.9 + random.uniform(-.6, .6), -5 - k * .6, .015)], .009)
+# Regleta donde acaban los cables de la mesa.
+caja("Regleta", 6.58, -2.9, 0, 6.82, -2.3, .07, M["equipo"], .01)
+caja("Enchufe", 6.975, -2.68, .2, 7.0, -2.52, .34, M["equipo"], .004)
+cable_curvo("CableRegleta", [(6.8, -2.6, .035), (6.93, -2.6, .05), (6.975, -2.6, .27)], .009)
 
 # Zona de estar acogedora (derecha, al fondo) -----------------------------
 caja("Alfombra", 2.3, -11.6, 0, 6.6, -7.6, .012, M["alfombra"])
@@ -371,10 +364,9 @@ importar("modified_thermos", (4.45, -9.5, .38), 0)
 importar("potted_plant_01", (6.45, -11.75, 0), 30)
 importar("potted_plant_02", (6.4, -7.2, 0), 0)
 importar("steel_frame_shelves_01", (6.5, -5.2, 0), -90, .1)
-importar("plastic_crate_02", (6.45, -5.0, .95), -90)
-importar("plastic_crate_02", (6.45, -5.5, .02), -80)
+importar("plastic_crate_02", (6.5, -5.0, 1.146), -90)
+importar("plastic_crate_02", (6.5, -5.35, .64), -86)
 importar("potted_plant_02", (-6.3, -12.8, 0), 40)
-importar("desk_lamp_arm_01", (5.7, -1.55, .79), -100)
 importar("vintage_telephone_wall_clock", (X1 - .01, -9.6, 2.4), -90)
 
 # Tablero: tablet grande sobre pie, en el lado izquierdo, mirando al centro de la nave.
@@ -385,6 +377,16 @@ cilindro("Tablero_Mastil", (TX - .05, TY, .04), (TX - .05, TY, 1.02), .045, M["t
 tab = caja("Tablero_Carcasa", -.03, -.62, -.4, .03, .62, .4, M["tablero"], .025)
 pan = caja("Tablero_Pantalla", .03, -.57, -.355, .036, .57, .355, M["tableropant"])
 pan.parent = tab
+# UV de la pantalla (0..1 en la cara frontal) e imagen del menú de misiones.
+_bm = bmesh.new(); _bm.from_mesh(pan.data); _uv = _bm.loops.layers.uv.new("UVMap")
+for _f in _bm.faces:
+    for _l in _f.loops: _l[_uv].uv = ((_l.vert.co.y + .57) / 1.14, (_l.vert.co.z + .355) / .71)
+_bm.to_mesh(pan.data); _bm.free()
+_nt = M["tableropant"].node_tree
+_img = _nt.nodes.new("ShaderNodeTexImage")
+_img.image = bpy.data.images.load(os.path.join(AQUI, "..", "..", "Assets", "Sala0", "Texturas", "tablero_ui.png"))
+_bsdf = next(n for n in _nt.nodes if n.type == "BSDF_PRINCIPLED")
+_nt.links.new(_img.outputs["Color"], _bsdf.inputs["Emission Color"]); _bsdf.inputs["Emission Strength"].default_value = 1.6
 tab.location = (TX + .02, TY, 1.33); tab.rotation_euler = (0, math.radians(-18), 0)
 
 # Lámparas colgantes cálidas sobre la nave y apliques en las paredes
@@ -453,6 +455,8 @@ vistas = {
     "Jugador": camara("Jugador", (0, -8.0, 1.61), (0, 0, 2.2), 24),
     "Estar": camara("Estar", (.6, -12.8, 1.6), (5.0, -8.6, .8), 26),
     "Tablero": camara("TableroVista", (-2.3, -6.4, 1.6), (-4.3, -5.2, 1.25), 32),
+    "Estanteria": camara("EstanteriaVista", (4.6, -5.6, 1.5), (6.5, -5.2, .8), 30),
+    "Cables": camara("CablesVista", (3.6, -4.6, 1.6), (6.2, -2.6, .3), 30),
 }
 os.makedirs(VISTAS, exist_ok=True)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(AQUI, "Sala0.blend"))

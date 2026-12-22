@@ -54,7 +54,7 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 # UV en metros para la geometría propia: proyección según el eje dominante de cada cara.
 for o in bpy.data.objects:
-    if o.type != "MESH" or o.name in props: continue
+    if o.type != "MESH" or o.name in props or o.name == "Tablero_Pantalla": continue
     me = o.data
     while me.uv_layers: me.uv_layers.remove(me.uv_layers[0])
     bm = bmesh.new(); bm.from_mesh(me); uv = bm.loops.layers.uv.new("UVMap")
