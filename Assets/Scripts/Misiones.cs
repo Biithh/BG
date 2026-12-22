@@ -27,10 +27,10 @@ public class Misiones : MonoBehaviour
         public bool sinCorrer, sinLinterna, volverAlInicio;
         public Paso[] pasos;
     }
-    [Serializable] class Archivo { public string nivel; public Mision[] misiones; }
+    [Serializable] class Archivo { public string nivel; public float[] inicio; public Mision[] misiones; }
     [Serializable] class Guardado { public List<string> completadas = new List<string>(); public string activa; }
 
-    static readonly float[] ZonaInicio = { 32, 2, 40, 8 };
+    float[] zonaInicio;                     // zona [x0, z0, x1, z1] a la que hay que volver
     const float ConoObservar = .97f; // unos 14° alrededor del centro de la vista
 
     public string nivel = "Nivel0";
@@ -63,7 +63,9 @@ public class Misiones : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Instalar()
     {
-        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-prueba15") >= 0) return;
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), "-prueba15") >= 0 || Array.IndexOf(Environment.GetCommandLineArgs(), "-salas17") >= 0
+            || Array.IndexOf(Environment.GetCommandLineArgs(), "-pruebaNivel0") >= 0
+            || Array.IndexOf(Environment.GetCommandLineArgs(), "-pruebaMapa22") >= 0) return;      // la prueba no toca el guardado
         var e = FindAnyObjectByType<Explorador15>();
         if (e && !e.GetComponent<Misiones>()) e.gameObject.AddComponent<Misiones>();
     }
@@ -76,7 +78,8 @@ public class Misiones : MonoBehaviour
         puertas = FindObjectsByType<Puerta15>(FindObjectsSortMode.None);
         var txt = Resources.Load<TextAsset>("Misiones/" + nivel);
         if (!txt) { Debug.LogWarning("[Misiones] No se encuentra Resources/Misiones/" + nivel); enabled = false; return; }
-        lista = JsonUtility.FromJson<Archivo>(txt.text).misiones;
+        var archivo = JsonUtility.FromJson<Archivo>(txt.text);
+        lista = archivo.misiones; zonaInicio = archivo.inicio;
         try { if (File.Exists(RutaGuardado)) estado = JsonUtility.FromJson<Guardado>(File.ReadAllText(RutaGuardado)) ?? new Guardado(); } catch { estado = new Guardado(); }
         anterior = transform.position;
         // Sin encargo hasta que se acepta uno en el tablero (o el que quedó guardado a medias).
@@ -100,7 +103,7 @@ public class Misiones : MonoBehaviour
         if (m != null)
         {
             pasos = new List<Paso>(m.pasos ?? new Paso[0]);
-            if (m.volverAlInicio) pasos.Add(new Paso { tipo = "Llegar", texto = "Volver a la entrada", zona = ZonaInicio });
+            if (m.volverAlInicio) pasos.Add(new Paso { tipo = "Llegar", texto = "Volver a la entrada", zona = zonaInicio });
             Debug.Log("[Misiones] Nueva misión " + m.id + " (" + m.dificultad + ") " + m.titulo + ": " + m.briefing);
         }
         else Debug.Log(estado.completadas.Count >= lista.Length ? "[Misiones] Todas las misiones de " + nivel + " completadas" : "[Misiones] Sin misión activa: se elige en el tablero");
@@ -121,6 +124,7 @@ public class Misiones : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.F8)) Reiniciar();
         float dt = Time.deltaTime;
         var d = transform.position - anterior; d.y = 0; anterior = transform.position;
+        if (d.sqrMagnitude > 25) d = Vector3.zero;          // salto al repetirse el mapa o volver al inicio
         velocidad = dt > 0 ? d.magnitude / dt : 0;
         if (Activa == null || ex.EnPausa || pasos == null || PasoActual >= pasos.Count) return;
 
@@ -152,7 +156,14 @@ public class Misiones : MonoBehaviour
     // Posición del jugador en el plano de Blender: (x, y) en planta, z la altura del suelo.
     Vector3 Plano => new Vector3(transform.position.x, transform.position.z, transform.position.y);
     static Vector3 AUnity(float[] p) => new Vector3(p[0], p.Length > 2 ? p[2] : 0, p[1]);
-    static bool Dentro(float[] z, Vector3 pl) => z == null || z.Length < 4 || (pl.x >= z[0] && pl.x <= z[2] && pl.y >= z[1] && pl.y <= z[3]);
+    // El mapa del laberinto se repite: se compara con la copia más cercana.
+    static Vector3 Copia(Vector3 p, Vector3 referencia) => Laberinto.Actual ? Laberinto.Actual.Cercano(p, referencia) : p;
+    static bool Dentro(float[] z, Vector3 pl)
+    {
+        if (z == null || z.Length < 4) return true;
+        var q = Copia(new Vector3(pl.x, 0, pl.y), new Vector3((z[0] + z[2]) / 2, 0, (z[1] + z[3]) / 2));
+        return q.x >= z[0] && q.x <= z[2] && q.z >= z[1] && q.z <= z[3];
+    }
 
     bool Condiciones(Paso p)
     {
@@ -181,11 +192,11 @@ public class Misiones : MonoBehaviour
                 return Sostener(Condiciones(p), p.segundos, dt);
             case "Cerca":
             {
-                var o = AUnity(p.punto); var h = transform.position - o; h.y = 0;
+                var o = Copia(AUnity(p.punto), transform.position); var h = transform.position - o; h.y = 0;
                 return Sostener(Condiciones(p) && h.magnitude <= p.radio, p.segundos, dt);
             }
             case "Observar":
-                return Sostener(Condiciones(p) && Mirando(AUnity(p.punto), p.distancia), p.segundos, dt);
+                return Sostener(Condiciones(p) && Mirando(Copia(AUnity(p.punto), transform.position), p.distancia), p.segundos, dt);
             case "Puertas":
                 foreach (var pu in puertas) if (pu.Abierta) abiertas.Add(pu);
                 return abiertas.Count >= p.cantidad;
@@ -204,7 +215,7 @@ public class Misiones : MonoBehaviour
             case "Suceso":
             {
                 if (!sonido || sonido.Sucesos == sucesoInicial) return false;
-                var h = transform.position - sonido.OrigenSuceso; h.y = 0;
+                var h = transform.position - Copia(sonido.OrigenSuceso, transform.position); h.y = 0;
                 return h.magnitude <= p.radio;
             }
         }

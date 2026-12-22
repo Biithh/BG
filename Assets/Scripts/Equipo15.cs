@@ -3,7 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 
 // Mallas locales de Extraccion15.blend. Las piezas no participan en la física.
-public sealed class Equipo15 : MonoBehaviour
+public sealed partial class Equipo15 : MonoBehaviour
 {
     readonly List<Object> recursos = new List<Object>();
     public HombreBG hombre;
@@ -13,7 +13,7 @@ public sealed class Equipo15 : MonoBehaviour
     AudioSource sonido;
     float tiempo, paso, escala = 1;
     bool sacar;
-    const float Contacto = .20f, Clic = .8f;
+    const float Contacto = .255f, Clic = .8f;
     static float Curva(float a,float b,float t) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
 
     Transform Pieza(BinaryReader r,string nombre,Transform padre,Shader shader)
@@ -46,14 +46,15 @@ public sealed class Equipo15 : MonoBehaviour
                 if(fundaTri.Count==0)continue;
                 indices=fundaTri.ToArray();
             }
-            if(nombre=="Mano derecha"||nombre=="Mano de apoyo")mat.SetFloat("_Manga",1);
-            if(nombre=="Mano de apoyo"){
-                mat.SetFloat("_Tipo",2);
-                if(color.r>.08f)mat.SetColor("_BaseColor",new Color(.037f,.052f,.042f).gamma);
+            if(nombre=="Mano derecha"||nombre=="Mano izquierda"){
+                mat.SetFloat("_Manga",1);
+                mat.SetFloat("_Tipo",1);
+                mat.SetFloat("_Panel",i);
+                (nombre=="Mano derecha"?derechos:izquierdos).Add(mat);
             }
             if(nombre=="Linterna de mano")mat.SetFloat("_Tipo",4);
             if(nombre=="Cinturón")mat.SetFloat("_Tipo",5);
-            if(nombre=="Mano derecha")mat.SetFloat("_Tipo",1);
+
             var mesh=new Mesh {name=nombre+" "+i};
             recursos.Add(mesh);
             if(n>65535)mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
@@ -71,13 +72,35 @@ public sealed class Equipo15 : MonoBehaviour
     }
 
     // Cinco poses por dedo exportadas de las claves de forma de Mano15.blend.
+    readonly List<Material> derechos=new List<Material>(), izquierdos=new List<Material>();
     sealed class Dedo
     {
         readonly Vector3[][] poses = new Vector3[5][];
         readonly Vector3[] puntos;
         public readonly Mesh malla;
-        float anterior=-1;
-        public Dedo(BinaryReader r, Transform palma, Material material, string nombre)
+        float anterior=-1, anteriorLibre=-1, anteriorApoyo=-1;
+        readonly Vector3[] baseAnillo, extendido, descansado;
+        readonly Quaternion[] giroLibre, giroApoyo;
+        const int Lados=16;
+        // Transportar la sección de cada falange sin aplastarla al extender la mano.
+        void PrepararArco(Vector3[] eje,Quaternion[] giros,int dedo,bool plano){
+            bool pulgar=dedo==4;
+            float ancho=dedo-1.5f;
+            float largo=dedo==3?.074f:dedo==1?.094f:.086f;
+            for(int j=0;j<eje.Length;j++){
+                float u=(float)j/(eje.Length-1);
+                float y=-.004f-ancho*(.021f+.009f*u);
+                float flexion=(plano?.009f:.024f+.004f*dedo)*u*u;
+                eje[j]=pulgar?
+                    new Vector3(.033f-(plano?.004f:.016f)*u,.014f+.055f*u-.006f*u*u,-.05f+.082f*u):
+                    new Vector3(.041f-flexion,y,-.009f+largo*u-(plano?0:.013f*u*u*u));
+            }
+            for(int j=0;j<eje.Length;j++){
+                int a=Mathf.Max(0,j-1),b=Mathf.Min(eje.Length-1,j+1);
+                giros[j]=Quaternion.FromToRotation(baseAnillo[b]-baseAnillo[a],eje[b]-eje[a]);
+            }
+        }
+        public Dedo(BinaryReader r, Transform palma, Material material, string nombre,int dedo)
         {
             int n=r.ReadInt32();
             var indices=new int[r.ReadInt32()];
@@ -88,13 +111,36 @@ public sealed class Equipo15 : MonoBehaviour
                 for(int i=0;i<n;i++)
                     poses[k][i]=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             }
+            int anillos=n/Lados;
+            baseAnillo=new Vector3[anillos];
+            extendido=new Vector3[anillos];descansado=new Vector3[anillos];
+            giroLibre=new Quaternion[anillos];giroApoyo=new Quaternion[anillos];
+            for(int j=0;j<n;j++)baseAnillo[j/Lados]+=poses[0][j]/Lados;
+            // Variar el alcance de las yemas sin mover la base ni el contacto del pulgar.
+            if(dedo<4){
+                float largo=dedo==3?-.0065f:dedo==1?.003f:dedo==2?-.001f:0;
+                for(int k=1;k<poses.Length;k++){
+                    for(int i=0;i<n;i++){
+                        float u=(float)(i/Lados)/(anillos-1);
+                        float ang=largo*Curva(.52f,1,u)*k*.25f/.031f;
+                        poses[k][i]=Quaternion.Euler(0,0,-ang*Mathf.Rad2Deg)*poses[k][i];
+                    }
+                }
+            }
+            PrepararArco(extendido,giroApoyo,dedo,true);
+            PrepararArco(descansado,giroLibre,dedo,false);
             malla=new Mesh {name=nombre};
             malla.MarkDynamic();
             malla.vertices=poses[0];
+            // Coordenadas circulares para que el tejido no tenga una costura UV abierta.
             var patron=new Vector2[n];
-            for(int i=0;i<n;i++)
-                patron[i]=new Vector2((i%16)/16f,(float)(i/16)/(n/16-1));
-            malla.uv=patron;
+            var dorsal=new Vector2[n];
+            for(int i=0;i<n;i++){
+                float ang=2*Mathf.PI*(i%Lados)/Lados;
+                patron[i]=new Vector2(Mathf.Cos(ang),Mathf.Sin(ang));
+                dorsal[i]=new Vector2(dedo,(float)(i/Lados)/(anillos-1));
+            }
+            malla.uv=patron;malla.uv2=dorsal;
             malla.triangles=indices;
             var pieza=new GameObject(nombre);
             pieza.transform.SetParent(palma,false);
@@ -103,19 +149,32 @@ public sealed class Equipo15 : MonoBehaviour
             mr.sharedMaterial=material;
             mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        public void Posar(float pose)
+        public void Posar(float pose,float libre,float apoyo)
         {
-            if(Mathf.Approximately(anterior,pose))return;
-            anterior=pose;
+            if(libre==0)apoyo=0;
+            if(anterior==pose&&anteriorLibre==libre&&anteriorApoyo==apoyo)return;
+            anterior=pose;anteriorLibre=libre;anteriorApoyo=apoyo;
             int k=Mathf.Min(3,(int)pose);
-            for(int i=0;i<puntos.Length;i++)
-                puntos[i]=Vector3.LerpUnclamped(poses[k][i],poses[k+1][i],pose-k);
+            Vector3 anteriorEje=default, posicion=default;
+            for(int j=0;j<baseAnillo.Length;j++){
+                Vector3 centro=Vector3.Lerp(descansado[j],extendido[j],apoyo);
+                // Interpolar las direcciones de las falanges mantiene la longitud a mitad del giro.
+                if(j==0)posicion=Vector3.Lerp(baseAnillo[0],centro,libre);
+                else posicion+=Vector3.Slerp(baseAnillo[j]-baseAnillo[j-1],centro-anteriorEje,libre);
+                anteriorEje=centro;
+                var giro=Quaternion.Slerp(Quaternion.identity,Quaternion.Slerp(giroLibre[j],giroApoyo[j],apoyo),libre);
+                for(int i=j*Lados;i<(j+1)*Lados;i++){
+                    var v=Vector3.LerpUnclamped(poses[k][i],poses[k+1][i],pose-k);
+                    var radio=poses[0][i]-baseAnillo[j];
+                    puntos[i]=v+(posicion-baseAnillo[j])+(giro*radio-radio);
+                }
+            }
             malla.vertices=puntos;
             malla.RecalculateNormals();
             malla.RecalculateBounds();
         }
     }
-    readonly Dedo[] dedos=new Dedo[5];
+    readonly Dedo[] dedos=new Dedo[5], dedosI=new Dedo[5];
     void CrearDedos(Shader shader)
     {
         var tejido=new Material(shader);
@@ -126,23 +185,34 @@ public sealed class Equipo15 : MonoBehaviour
         string[] nombres={"Índice","Medio","Anular","Meñique","Pulgar"};
         using(var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Dedos15").bytes))){
             for(int j=0;j<dedos.Length;j++){
-                dedos[j]=new Dedo(r,mano,tejido,nombres[j]);
+                long origen=r.BaseStream.Position;
+                dedosI[j]=new Dedo(r,manoI,tejido,nombres[j],j);
+                recursos.Add(dedosI[j].malla);
+                r.BaseStream.Position=origen;
+                dedos[j]=new Dedo(r,mano,tejido,nombres[j],j);
                 recursos.Add(dedos[j].malla);
             }
         }
     }
     float Articular()
     {
+        // El índice guía la aproximación. Los otros dedos envuelven el tubo en cascada.
+        // Corriendo, las manos libres van en un puño suelto.
+        float puno=.7f*carrera*hombre.PesoMarcha;
+        // Palma plana al apoyarse en el borde.
+        float planoI=trepa!=null?Mathf.Max(suelo,trepa.peso*trepa.apoyoI):suelo;
+        for(int j=0;j<5;j++)dedosI[j].Posar(4*puno,1-puno,planoI);
         for(int j=0;j<4;j++){
-            float inicio=.146f+.014f*j;
-            dedos[j].Posar(4*Curva(inicio,inicio+.145f,tiempo));
+            float inicio=.045f+.009f*j;
+            float cerrar=.195f+.010f*j;
+            dedos[j].Posar(4*Mathf.Max(puno,Curva(cerrar,cerrar+.134f,tiempo)),Mathf.Min(1-puno,1-Curva(inicio,cerrar,tiempo)),suelo);
         }
         // El pulgar se separa del mango, toca el pulsador y lo hunde 4 mm.
         float distancia=Mathf.Abs(tiempo-Clic);
         float presion=1-Curva(.01f,.067f,distancia);
         float elevar=1-Curva(.114f,.199f,distancia);
         float tocar=1-Curva(.076f,.114f,distancia);
-        dedos[4].Posar(Curva(.16f,.34f,tiempo)+elevar+tocar+presion);
+        dedos[4].Posar(Mathf.Max(puno*(1-tiempo),Curva(.213f,.366f,tiempo)+elevar+tocar+presion),Mathf.Min(1-puno*(1-tiempo),1-Curva(.055f,.213f,tiempo)),suelo);
         boton.localPosition=new Vector3(.00134f,-.00377f,0)*presion;
         return 1-Curva(.065f,.2f,distancia);
     }
@@ -150,19 +220,24 @@ public sealed class Equipo15 : MonoBehaviour
     public void Preparar(Camera ojos,Light linterna)
     {
         vista=ojos.transform;
+        pose=new MaterialPropertyBlock();
         var shader=Resources.Load<Shader>("EquipoLuz15");
         using(var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("EquipoAjustado").bytes))){
             izquierda=Pieza(r,"Bota izquierda",transform,shader);
             derecha=Pieza(r,"Bota derecha",transform,shader);
             cintura=Pieza(r,"Cinturón",transform,shader);
             tubo=Pieza(r,"Linterna de mano",transform,shader);
+            long origen=r.BaseStream.Position;
             mano=Pieza(r,"Mano derecha",transform,shader);
+            apoyoI=new GameObject("Apoyo izquierdo").transform;
+            apoyoI.SetParent(transform,false);
+            apoyoI.localScale=new Vector3(-1,1,1);
+            apoyoD=new GameObject("Objetivo derecho").transform;
+            apoyoD.SetParent(transform,false);
+            r.BaseStream.Position=origen;
+            manoI=Pieza(r,"Mano izquierda",apoyoI,shader);
             boton=Pieza(r,"Interruptor",tubo,shader);
         }
-        using(var r=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>("Apoyo15").bytes)))
-            apoyoI=Pieza(r,"Mano de apoyo",transform,shader);
-        apoyoD=Instantiate(apoyoI,transform,false);
-        apoyoD.localScale=new Vector3(-1,1,1);
         CrearDedos(shader);
         encender=Resources.Load<AudioClip>("Encender15");
         apagar=Resources.Load<AudioClip>("Apagar15");
@@ -183,14 +258,19 @@ public sealed class Equipo15 : MonoBehaviour
     public void Alternar() => sacar=!sacar;
     Light foco;
     Vector3 rumbo=Vector3.forward;
-    float carrera;
-    readonly MaterialPropertyBlock pose=new MaterialPropertyBlock();
+    float carrera,andando,giroCadera;
+    public float Carrera=>carrera;
+    public Escaleras escalera;             // la lleva el jugador
+    const float CaderaMaxima=65; // lo más que giran las caderas al ir de lado (grados)
+    MaterialPropertyBlock pose; // se crea en Preparar: el editor no admite crearlo en el campo
     Renderer[] botasI,botasD,cinturon;
-    Vector3 funda;
+    static readonly Vector3 funda=new Vector3(.046f,.012f,-.012f);
     static readonly int Pie=Shader.PropertyToID("_Pie");
     static readonly int Rodilla=Shader.PropertyToID("_Rodilla");
 
-    Transform apoyoI,apoyoD;
+    Transform apoyoI,apoyoD,manoI;
+    static readonly Vector3 PalmaLibre=new Vector3(.042f,-.004f,-.028f);
+    static readonly Quaternion PalmaAbajo=Quaternion.Euler(0,0,90);
     float bajo,suelo;
     sealed class ContactoMano {
         public Vector3 punto;
@@ -220,16 +300,39 @@ public sealed class Equipo15 : MonoBehaviour
             normal=transform.InverseTransformDirection(piso.normal);
         }
         apoyo.y+=.003f+.073f*arco*intensidad;
-        var agachado=new Vector3(lado*.289f,.537f+.056f*vaiven,.25f+.105f*vaiven);
-        var libre=Vector3.Lerp(new Vector3(lado*.318f,.84f,.028f+.115f*vaiven),agachado,bajo);
-        brazo.localPosition=Vector3.Lerp(libre,apoyo,suelo);
+        // Sin apoyarse, el brazo cuelga: palma hacia el muslo y dedos hacia abajo.
+        // El punto que se calcula es la muñeca; las manos quedan a los lados del cuerpo.
+        float quieto=1-Mathf.Clamp01(paso*1.6f);
+        // El brazo oscila y dobla más el codo al ir hacia delante.
+        float delante=Mathf.Max(0,vaiven), detras=Mathf.Max(0,-vaiven);
+        var muneca=new Vector3(lado*(lado<0?.285f:.305f)-lado*.03f*delante,
+            (lado<0?.915f:.905f)+.07f*delante+.025f*detras,.035f+.15f*vaiven-hombre.Retro);
+        var colgar=Quaternion.LookRotation(new Vector3(-lado*.05f,-1,.2f+.55f*vaiven),new Vector3(lado,0,.3f));
+        var bajoMuneca=Vector3.Lerp(new Vector3(lado*.29f,.58f,-.09f+.12f*vaiven),new Vector3(lado*.31f,.50f,.02f),quieto);
+        var bajoGiro=Quaternion.LookRotation(new Vector3(0,-1,.55f),new Vector3(lado,0,.2f));
+        if(lado<0){
+            // Quieto y agachado, el antebrazo izquierdo descansa sobre la rodilla.
+            bajoMuneca=Vector3.Lerp(bajoMuneca,hombre.Punto(2)+new Vector3(-.035f,.095f,-.035f),quieto);
+            bajoGiro=Quaternion.Slerp(bajoGiro,Quaternion.LookRotation(new Vector3(.35f,-.45f,.8f),new Vector3(-.2f,1,.4f)),quieto);
+        }
+        muneca=Vector3.Lerp(muneca,bajoMuneca,bajo);
+        var reposo=Quaternion.Slerp(colgar,bajoGiro,bajo);
+        // Andando o corriendo, el guante va donde la animación pone la mano.
+        float marcha=hombre.PesoMarcha;
+        if(marcha>0){
+            hombre.ManoMarcha((int)lado,out var manoAccion,out var giroAccion);
+            muneca=Vector3.Lerp(muneca,manoAccion,marcha);
+            reposo=Quaternion.Slerp(reposo,giroAccion,marcha);
+        }
+        var libre=muneca-reposo*new Vector3(0,.028f,-.056f);
+        brazo.localPosition=Vector3.Lerp(libre,apoyo,suelo)+Vector3.up*(hombre.Desfase*(1-suelo));
         var giro=Quaternion.FromToRotation(Vector3.up,normal)*Quaternion.Euler(-9*arco*intensidad,-lado*9,0);
-        brazo.localRotation=Quaternion.Slerp(Quaternion.Euler(17+10*bajo+7*vaiven,-lado*14,lado*13),giro,suelo);
+        brazo.localRotation=Quaternion.Slerp(reposo,giro,suelo);
     }
 
     public void Reiniciar(){
         anclaI.fijo=anclaD.fijo=false;
-        tiempo=paso=carrera=0;escala=1;sacar=false;sonido.Stop();
+        tiempo=paso=carrera=andando=giroCadera=0;escala=1;sacar=false;sonido.Stop();trepa=null;
         rumbo=Vector3.forward;
     }
 
@@ -249,8 +352,6 @@ public sealed class Equipo15 : MonoBehaviour
         else lateral=Mathf.Max(lateral,-.066f);
         var pie=new Vector4(lateral,subir,z*rumbo.z,punta);
         var rodilla=new Vector4(lateral*.44f,subir*.4f,pie.z*.49f+subir*.92f,0);
-        if(t==derecha)funda=Vector3.Lerp(new Vector3(rodilla.x,rodilla.y,rodilla.z)*.68f+new Vector3(.046f+.037f*bajo,.012f+.069f*bajo,-.012f+.076f*bajo),
-            new Vector3(.071f,0,-.17f),suelo);
         pose.Clear();
         float impulso=.5f*(1+Mathf.Cos(fase*Mathf.PI*2))*Mathf.Clamp01(paso*3.85f);
         pose.SetVector("_Postura",new Vector4(bajo,suelo,t==derecha?1:-1,impulso));
@@ -287,33 +388,40 @@ public sealed class Equipo15 : MonoBehaviour
     {
         bajo=1-Curva(1.02f,1.56f,vista.localPosition.y);
         suelo=1-Curva(.55f,.945f,vista.localPosition.y);
+        // Trepando la cámara sube y baja sin que eso signifique agacharse o tumbarse.
+        if(trepa!=null){bajo=trepa.bajo;suelo=0;}
         float altura=Mathf.Lerp(1,.61f,bajo);
         float velocidad=movimiento.magnitude/Mathf.Max(dt,.0001f);
         if(velocidad>.05f)
             rumbo=Vector3.Lerp(rumbo,movimiento.normalized,1-Mathf.Exp(-16*dt));
         paso=Mathf.MoveTowards(paso,Mathf.Clamp01(velocidad/2.5f),dt*6);
-        carrera=Mathf.MoveTowards(carrera,Curva(2.75f,4.45f,velocidad),dt*4);
+        carrera=Mathf.MoveTowards(carrera,Curva(2.1f,4.3f,velocidad),dt*4);
+        andando=Mathf.MoveTowards(andando,Mathf.Clamp01(velocidad/Mathf.Lerp(1.3f,.9f,bajo)),dt*5);
+        // Hacia atrás la vuelta se recorre al revés: caderas y pies toman el rumbo opuesto.
+        float angulo=Mathf.Atan2(rumbo.x,rumbo.z)*Mathf.Rad2Deg;
+        if(rumbo.z<-.3f*rumbo.magnitude)angulo=Mathf.DeltaAngle(180,angulo);
+        float giroPedido=Mathf.Clamp(angulo,-CaderaMaxima,CaderaMaxima);
+        giroCadera=andando>0?Mathf.MoveTowards(giroCadera,giroPedido,360*dt):giroPedido;
         float a=ciclo*2*Mathf.PI;
         float fase=Mathf.Cos(a-.32f)*paso;
         float vertical=Mathf.Sin(2*a-.65f)*paso;
         Pierna(izquierda,botasI,ciclo,altura);
         Pierna(derecha,botasD,Mathf.Repeat(ciclo+.5f,1),altura);
+        hombre.PosarCuerpo(bajo,suelo,ciclo,paso,carrera,avanceI,avanceD,
+            Curva(0,1,andando)*(1-suelo),angulo,giroCadera);
+        // La funda va cosida al muslo derecho en cualquier postura.
+        hombre.Seguir(5,cintura,1);
+        cintura.localScale=Vector3.one;
         pose.Clear();
-        // El cinturón sigue el mismo ajuste de cámara que la chaqueta en primera persona.
-        float ajusteFunda=(1-suelo)*Mathf.Lerp(.157f,.07f,bajo);
-        pose.SetVector("_Funda",new Vector4(funda.x,funda.y,funda.z,1-suelo));
-        pose.SetFloat("_AjusteFunda",ajusteFunda);
+        pose.SetVector("_Funda",new Vector4(funda.x,funda.y,funda.z,0));
+        pose.SetFloat("_AjusteFunda",0);
         foreach(var pieza in cinturon)pieza.SetPropertyBlock(pose);
-        var cadera=new Vector3(.012f*Mathf.Sin(a)*paso,.008f*vertical-.396f*bajo,-.066f*bajo);
-        cintura.localRotation=Quaternion.Euler(90*suelo,4*fase,0);
-        var pivote=Vector3.up*.94f;
-        cintura.localPosition=Vector3.Lerp(cadera+pivote,new Vector3(.024f*Mathf.Sin(a)*paso,.112f,-.48f),suelo)-cintura.localRotation*pivote;
-        cintura.localScale=new Vector3(1,1,1-.42f*suelo);
         float arrastre=Mathf.Clamp01(paso*3.85f);
         Shader.SetGlobalFloat("_FlexionBG",.375f*(1-suelo));
         Apoyar(apoyoI,anclaI,-1,ciclo*2,arrastre,-fase);
         Apoyar(apoyoD,anclaD,1,ciclo*2+.5f,arrastre,fase);
-        bool visible=true;
+        if(trepa!=null){TreparMano(apoyoI,15,-1);TreparMano(apoyoD,23,1);}
+
         float previo=tiempo;
         tiempo=Mathf.MoveTowards(tiempo,sacar?1:0,dt);
         // No adelantar la depresión completa al fotograma anterior al clic.
@@ -326,10 +434,9 @@ public sealed class Equipo15 : MonoBehaviour
         }
         float gesto=Articular();
         float agarre=Curva(0,Contacto,tiempo);
-        float t=Curva(.32f,.702f,tiempo);
-        var origen=cintura.localPosition+cintura.localRotation*(Vector3.Scale(new Vector3(.18f,.833f,.14f)+funda,cintura.localScale));
-        var rot=Quaternion.Euler(65-45*suelo,-5,0);
-        origen+=cintura.localRotation*new Vector3(0,0,-.038f*(1-suelo));
+        float t=Curva(.36f,.718f,tiempo);
+        var origen=cintura.localPosition+cintura.localRotation*(new Vector3(.18f,.833f,.102f)+funda);
+        var rot=cintura.localRotation*Quaternion.Euler(65,-5,0);
         float limite=1;
         if(Obstaculo(vista.position,.088f,vista.forward,out var hit,.59f))
             limite=Mathf.Clamp(hit.distance/.54f,.39f,1);
@@ -349,38 +456,44 @@ public sealed class Equipo15 : MonoBehaviour
         destino=Vector3.Lerp(destino,vista.localPosition+(enSuelo-vista.localPosition)*escala,suelo);
         var arco=new Vector3(.062f,.053f,.071f)*(4*t*(1-t));
         tubo.localPosition=Vector3.Lerp(origen,destino,t)+arco;
-        retrocesoFunda=ajusteFunda*(1-t);
         var muneca=Quaternion.Euler(-1+9*gesto+amplitud*(1.15f*vertical-.64f*fase),
             -2.4f-18*gesto+amplitud*1.44f*balanceo,amplitud*(2.45f*fase+balanceo));
         var apuntar=Quaternion.Slerp(vista.localRotation,mirar,suelo);
         tubo.localRotation=Quaternion.Slerp(rot,apuntar*muneca,t);
         tubo.localScale=Vector3.one*Mathf.Lerp(1,escala,t);
-        tubo.gameObject.SetActive(visible||t>.18f);
-        apoyoD.gameObject.SetActive(agarre<.01f);
-        mano.gameObject.SetActive(!apoyoD.gameObject.activeSelf && agarre>.01f);
-        var reposo=new Vector3(.318f+.022f*balanceo,(.746f+.18f*carrera+.036f*vertical)*altura,
-            .045f+.168f*fase+.115f*carrera);
-        var giro=Quaternion.Slerp(Quaternion.Euler(66-24*fase-35*carrera,-9,12-6*balanceo),Quaternion.Euler(12,0,45),suelo);
-        reposo=apoyoD.localPosition;
-        mano.localPosition=Vector3.Lerp(reposo,tubo.localPosition,agarre);
-        mano.localRotation=Quaternion.Slerp(giro,tubo.localRotation,agarre);
+        if(trepa!=null)TreparLinterna();
+
+        // Una sola palma y cinco dedos por lado, también al invertir el gesto.
+        float libre=1-agarre;
+        float alturaPalma=Mathf.Lerp(.022f,.020f,suelo);
+        manoI.localRotation=PalmaAbajo;
+        manoI.localPosition=Vector3.up*alturaPalma-PalmaAbajo*PalmaLibre;
+        var inicio=apoyoD.localPosition+apoyoD.localRotation*Vector3.up*alturaPalma;
+        var giroInicial=apoyoD.localRotation*PalmaAbajo;
+        var centro=Vector3.Lerp(inicio,tubo.localPosition+tubo.localRotation*PalmaLibre*tubo.localScale.x,agarre);
+        centro+=new Vector3(.021f,.032f,.018f)*(4*agarre*libre);
+        mano.localRotation=Quaternion.Slerp(giroInicial,tubo.localRotation,Curva(0,.224f,tiempo));
+        mano.localPosition=centro-mano.localRotation*PalmaLibre*tubo.localScale.x;
         mano.localScale=tubo.localScale;
-        hombre.Posar(bajo,suelo,ciclo,paso,avanceI,avanceD,mano,apoyoI,apoyoD,agarre>.01f);
-        tuboBase=tubo.localPosition;manoBase=mano.localPosition;
-        AjustarVista(hombre.Completo);
+        // Con la mano colgando se ve el brazo articulado del cuerpo, no la manga recta del guante.
+        foreach(var m in derechos){m.SetFloat("_Libre",libre);m.SetFloat("_SinManga",suelo<.5f&&libre>.5f?1:0);}
+        foreach(var m in izquierdos){m.SetFloat("_Libre",1);m.SetFloat("_SinManga",suelo<.5f?1:0);}
+        hombre.PosarBrazos(mano,apoyoI,libre,carrera);
+        if(trepa!=null){
+            // Se ve el brazo articulado del cuerpo, no la manga recta del guante.
+            if(trepa.peso>.5f)foreach(var m in derechos)m.SetFloat("_SinManga",1);
+            hombre.PosarClip(trepa,mano,agarre>.5f);
+            hombre.Seguir(5,cintura,1);
+            // La linterna enfundada va con la funda, que acaba de moverse con la cadera.
+            if(t<1){
+                var corregir=(cintura.localPosition+cintura.localRotation*(new Vector3(.18f,.833f,.102f)+funda)-origen)*(1-t);
+                tubo.localPosition+=corregir;
+                tubo.localRotation=Quaternion.Slerp(cintura.localRotation*Quaternion.Euler(65,-5,0),apuntar*muneca,t);
+                mano.localPosition+=corregir*agarre;
+            }
+        }else hombre.PosarClip(null,null,false);
         SeguirLente();
         return activar!=luz;
-    }
-    Vector3 tuboBase,manoBase;
-    float retrocesoFunda;
-    public void AjustarVista(bool externa){
-        if(!hombre)return;
-        float offset=externa?0:retrocesoFunda;
-        tubo.localPosition=tuboBase;mano.localPosition=manoBase;
-        if(!externa && offset>0){
-            tubo.localPosition-=Vector3.forward*offset;
-            if(mano.gameObject.activeSelf)mano.localPosition-=Vector3.forward*offset;
-        }
     }
     void OnDestroy(){foreach(var r in recursos)Destroy(r);}
 }

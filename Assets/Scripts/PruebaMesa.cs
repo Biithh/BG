@@ -13,16 +13,17 @@ public class PruebaMesa : MonoBehaviour
     {
         Application.runInBackground = true;
         yield return new WaitForSecondsRealtime(2);
+        var desplazamiento = GameObject.Find("Sala0").transform.position;
         var jug = FindFirstObjectByType<Explorador15>(); var cuerpo = jug.GetComponent<CharacterController>(); jug.enabled = false; Time.timeScale = 1;
         QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1;
         // Empujar 3 m contra la mesa desde delante y desde el lateral.
         foreach (var (n, p, d) in new[] { ("frente", new Vector3(39.4f, .1f, -4.3f), Vector3.right), ("cajonera", new Vector3(39.4f, .1f, -5f), Vector3.right), ("lateral", new Vector3(41.5f, .1f, -6.6f), Vector3.forward) })
         {
-            cuerpo.enabled = false; jug.transform.position = p; cuerpo.enabled = true; Physics.SyncTransforms();
+            cuerpo.enabled = false; jug.transform.position = p + desplazamiento; cuerpo.enabled = true; Physics.SyncTransforms();
             for (int i = 0; i < 100; i++) cuerpo.Move(d * .03f + Vector3.down * .02f);
             Debug.Log("PRUEBAMESA " + n + " " + p.ToString("0.00") + " -> " + jug.transform.position.ToString("0.00"));
         }
-        cuerpo.enabled = false; jug.transform.position = new Vector3(39.6f, .08f, -4.5f); jug.transform.rotation = Quaternion.LookRotation(Vector3.right);
+        cuerpo.enabled = false; jug.transform.position = desplazamiento + new Vector3(39.6f, .08f, -4.5f); jug.transform.rotation = Quaternion.LookRotation(Vector3.right);
         var ojos = jug.GetComponentInChildren<Camera>(); ojos.transform.localRotation = Quaternion.Euler(21, 0, 0);
         yield return new WaitForSecondsRealtime(1);
         ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(Application.dataPath, "../Mesa_ejecutable.png"));

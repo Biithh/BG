@@ -1,3 +1,7 @@
+## Un solo ejecutable
+
+El juego se compila siempre encima de `Build/Windows/Cartografo.exe`. No crees carpetas de compilación nuevas ni accesos directos por revisión. El único acceso directo es «Jugar BG». Cierra el juego antes de compilar. No uses los menús de compilación de demos antiguas, que generan otras carpetas o sustituyen el juego actual por una escena vieja.
+
 ## Flujo de modelado acordado con Axel
 
 Primero se crean y se revisan los modelos en Blender. Comprobar escala, uniones, materiales, iluminación y movimiento. Buscar un acabado fotorrealista y mostrar a Axel renders generales y de detalle para que pueda aprobarlos o pedir cambios. Solo después de su aprobación se pasan esos modelos a Unity. No sustituir los modelos por geometría provisional creada en Unity. Tras la integración, comprobar la cámara del jugador, las colisiones y el rendimiento y diferenciar las capturas del motor de los renders de Blender.

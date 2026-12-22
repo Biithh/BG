@@ -119,10 +119,10 @@ public static class AtrezoMontaje
     }
     public static void MontarYCapturar() { Montar(); Capturas(); }
     public static void MontarCapturarYCompilar() { Montar(); Capturas(); Compilar(); }
-    // Carpeta propia para no chocar con otra partida abierta en Build/Backrooms15.
+    // Salida única del juego (ver AGENTS.md); ciérralo antes de compilar.
     public static void Compilar()
     {
-        var r = BuildPipeline.BuildPlayer(new[] { ESCENA }, "Build/Atrezo15/Cartografo.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
+        var r = BuildPipeline.BuildPlayer(new[] { ESCENA }, "Build/Windows/Cartografo.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
         Debug.Log("ATREZO compilación " + r.summary.result); if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception("Compilación fallida");
     }
 }

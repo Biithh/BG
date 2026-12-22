@@ -49,7 +49,7 @@ El menú **Cartografo** de la barra de Unity tiene los comandos de montaje y com
 | `Assets/Interior0X` | Mallas, materiales y luz generados para cada iteración |
 | `Blender/` | Scripts de Python que generan la arquitectura y los `.blend` de cada revisión |
 | `Referencias/` | Documentos de diseño e imágenes conceptuales |
-| `Vista*/`, `Vistas*/` | Renders de Blender de cada revisión |
+| `Assets/Mapa` | El mapa del juego actual: escena `Mapa.unity`, luz horneada, texturas y sombreadores |
 
 Los archivos `.bin` de `Blender/` son exportaciones intermedias y **no** están en el
 repositorio: se regeneran ejecutando el script de la revisión correspondiente con Blender.

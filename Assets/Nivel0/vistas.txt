@@ -1,0 +1,7 @@
+# nombre  plano_x plano_y alto  mira_x mira_y mira_alto   (mismas cámaras que los renders aprobados)
+1_recta 54 29 1.61  80 29.25 1.35
+2_sala_ancha 83 57 1.61  75 57 1.25
+3_sala_alta 128.7 60.7 1.61  132.8 64.8 7.5
+5_catedral 81.6 113.6 1.61  90 128 4
+7_rota 108.7 67.3 1.61  111 69 0.75
+8_suelo 79.45 50 0.55  80.9 50.9 0

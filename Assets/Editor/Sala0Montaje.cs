@@ -250,6 +250,7 @@ public static class Sala0Montaje
         PrepararTablero(sala.transform);
         var ex = Object.FindFirstObjectByType<Explorador15>();
         ex.transform.SetPositionAndRotation(Inicio, Quaternion.identity);
+        if(GameObject.Find("Galerias17")) Salas17.AlinearEntrada(sala.transform);
         EditorSceneManager.MarkSceneDirty(escena);
         EditorSceneManager.SaveScene(escena);
         Debug.Log("Sala0: montada, inicio del jugador " + Inicio);
@@ -269,7 +270,7 @@ public static class Sala0Montaje
         int caras = 0;
         foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
         {
-            if (mf.transform.IsChildOf(sala.transform) || !mf.sharedMesh) continue;
+            if (mf.transform.root.name=="Galerias17" || mf.transform.IsChildOf(sala.transform) || !mf.sharedMesh) continue;
             var b = mf.GetComponent<Renderer>() ? mf.GetComponent<Renderer>().bounds : new Bounds();
             if (b.max.z < muro - .2f || b.min.z > muro + .2f || b.max.x < HuecoX0 || b.min.x > HuecoX1 || b.min.y > HuecoAlto) continue;
             var m = mf.sharedMesh;
@@ -283,7 +284,7 @@ public static class Sala0Montaje
         int cajas = 0;
         foreach (var bc in Object.FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
         {
-            if (bc.transform.IsChildOf(sala.transform)) continue;
+            if (bc.transform.root.name=="Galerias17" || bc.transform.IsChildOf(sala.transform)) continue;
             var b = bc.bounds;
             if (b.max.z < muro - .15f || b.min.z > muro + .15f || b.size.z > .5f || b.max.x <= HuecoX0 || b.min.x >= HuecoX1 || b.min.y > HuecoAlto || b.size.y < .5f) continue;
             foreach (var (a, c) in new[] { (b.min.x, HuecoX0), (HuecoX1, b.max.x) })

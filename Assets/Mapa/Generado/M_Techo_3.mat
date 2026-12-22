@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Techo_3
+  m_Shader: {fileID: 4800000, guid: 764fbc83547904a439c2dcaf0b273658, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _AO:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 011f00ca45ef2cf4aa3d50bb6b2082d8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 69e558489d010f34d9cf8487dc576678, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Luz:
+        m_Texture: {fileID: 2800000, guid: aa06a51fd6a250e4ead88b4f5bb7bd1e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LuzColor:
+        m_Texture: {fileID: 2800000, guid: f68fa7f2a4a4b924fb0132fd44855c99, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Alfa: 1
+    - _Clase: 2
+    - _Corte: 0
+    - _Cull: 2
+    - _DstBlend: 0
+    - _Metal: 0
+    - _Mojable: 0
+    - _Relieve: 0.83
+    - _Rugoso: 0.9
+    - _SrcBlend: 1
+    - _Tile: 2
+    - _Vertice: 0
+    - _ZWrite: 1
+    m_Colors:
+    - _Emision: {r: 0, g: 0, b: 0, a: 0}
+    - _Tinte: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

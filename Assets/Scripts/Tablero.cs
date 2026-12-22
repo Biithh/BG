@@ -65,7 +65,7 @@ public class Tablero : MonoBehaviour
             enfoque = false;
             if (ex.enabled && !ex.EnPausa && cam && Physics.Raycast(cam.transform.position, cam.transform.forward, out var h, Alcance, ~0, QueryTriggerInteraction.Ignore))
                 enfoque = h.collider.name.StartsWith("Tablero") && Vector3.Dot(cam.transform.position - Centro, normal) > 0;
-            if (enfoque && Input.GetKeyDown(KeyCode.E)) Entrar();
+            if (enfoque && Mando.Pulsada(KeyCode.E)) Entrar();
             return;
         }
         t = Mathf.MoveTowards(t, usando ? 1 : 0, Time.deltaTime / Duracion);
@@ -75,10 +75,10 @@ public class Tablero : MonoBehaviour
         if (!usando) return;
         if (!prueba)
         {
-            if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) { Salir(); return; }
-            puntero = t > .85f ? PuntoPantalla(Input.mousePosition) : new Vector2(-99, -99);
-            if (Input.GetMouseButtonDown(0)) clic = true;
-            rueda += Input.mouseScrollDelta.y;
+            if (Mando.Pulsada(KeyCode.E) || Mando.Pulsada(KeyCode.Escape) || Mando.Clic(1)) { Salir(); return; }
+            puntero = t > .85f ? PuntoPantalla(Mando.Puntero) : new Vector2(-99, -99);
+            if (Mando.Clic(0)) clic = true;
+            rueda += Mando.Rueda;
         }
         sucio = true;
     }

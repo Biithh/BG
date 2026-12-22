@@ -380,11 +380,11 @@ public static class Backrooms15
     [MenuItem("Cartografo/Backrooms 15/4 Compilar Windows")]
     public static void Compilar()
     {
-        System.IO.Directory.CreateDirectory("Build/Backrooms15");
+        System.IO.Directory.CreateDirectory("Build/Windows");
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
         PlayerSettings.bundleVersion = "0.15.0";
-        var r = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Backrooms15.unity" }, "Build/Backrooms15/Cartografo.exe",
+        var r = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Backrooms15.unity" }, "Build/Windows/Cartografo.exe",
             BuildTarget.StandaloneWindows64, BuildOptions.None);
         Debug.Log("Backrooms15: compilación " + r.summary.result + ", " + r.summary.totalErrors + " errores, " + (r.summary.totalSize / 1048576) + " MB");
         if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) throw new System.Exception(r.summary.result.ToString());
