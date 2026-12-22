@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Backrooms19.unity
+    guid: b7eb63043a09fbf42a7919a37f2a54d7
+  - enabled: 1
     path: Assets/Scenes/Backrooms18.unity
     guid: e48076455615dd645a0e50e01371a6ef
   - enabled: 1
