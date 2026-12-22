@@ -10,8 +10,19 @@ V=mapa.V.construir()
 M.update({'Rodapie':mat_plain('Rodapie',(.36,.32,.165),.6),'Bordillo':mat_plain('Bordillo',(.42,.41,.38),.85),
           'Persiana':mat_plain('Persiana',(.50,.47,.38),.55),'Cristal':mat_plain('Cristal',(.012,.014,.016),.08),
           'VentanaLuz':mat_plain('VentanaLuz',(.9,.7,.4),.5,emit=(1,.66,.30),estr=2.2),
+          'Claraboya':mat_plain('Claraboya',(.9,.9,.9),.3,emit=(.88,.96,1),estr=3),
+          'Flotador':mat_plain('Flotador',(.80,.16,.05),.35),
           'Acera':mat_pbr('Acera','herringbone_concrete_tile',1.6),'Asfalto':mat_pbr('Asfalto','garage_floor',3.2),'Revoco':mat_pbr('Revoco','concrete_floor_worn_001',4.5)})
-FLAT.update(('Rodapie','Bordillo','Persiana','Cristal','VentanaLuz','Acera','Asfalto','Revoco'))
+# Gresite blanco de 10 cm con junta clara, para las piscinas
+def _gresite():
+    n=1020; u,v=np.meshgrid(np.arange(n)/n,np.arange(n)/n); a,b=(u*6)%1,(v*6)%1
+    e=np.minimum(np.minimum(a,1-a),np.minimum(b,1-b)); j=np.clip(1-(e-.018)/.02,0,1)
+    r=np.random.default_rng(20).random((6,6)); t=r[np.floor(v*6).astype(int)%6,np.floor(u*6).astype(int)%6]
+    c=np.array([.86,.875,.85])*(.955+.045*t[...,None]); c=c*(1-j[...,None])+j[...,None]*np.array([.56,.58,.55])
+    return save('Gresite',c),save('GresiteBump',np.repeat((1-j)[...,None],3,2),False)
+_g=_gresite()
+for k in ('Gresite','Boveda','Columna'): M[k]=mat_tex(k,_g[0],_g[1],.6,.14,bump_s=.3,variation=.05)
+FLAT.update(('Gresite','Boveda','Columna','Flotador','Claraboya','Rodapie','Bordillo','Persiana','Cristal','VentanaLuz','Acera','Asfalto','Revoco'))
 
 # ------------------------------------------------------------- superficies
 def cara(clave,ax,c,ring,sg,verts):
@@ -57,6 +68,9 @@ for zona,eje,c,p0,p1,r,arr,hi in mapa.ARCOS:
         b.faces.new(anillos[0]); b.faces.new(anillos[-1])
     t_=bmesh.new(); forma(t_); bmesh.ops.transform(t_,matrix=F,verts=t_.verts); bmesh.ops.recalc_face_normals(t_,faces=t_.faces)
     bmesh.ops.split_edges(t_,edges=[e for e in t_.edges if len({f.smooth for f in e.link_faces})>1])
+    if V.zonas[z]['pared']=='Gresite':     # el intradós lleva su propia UV para que las piezas sigan la curva
+        t2=t_.copy(); bmesh.ops.delete(t2,geom=[f for f in t2.faces if not f.smooth],context='FACES'); bmesh.ops.delete(t_,geom=[f for f in t_.faces if f.smooth],context='FACES')
+        GEO[('Boveda',1900,mapa.ARCOS.index((zona,eje,c,p0,p1,r,arr,hi)))]=t2
     me=bpy.data.meshes.new('t'); t_.to_mesh(me); t_.free(); GEO[clave].from_mesh(me); bpy.data.meshes.remove(me)
 for eje,c,p,z,hoja in mapa.PUERTAS:
     F=frame(c,p,z) if eje=='y' else frame(p,c,z,math.pi/2)
@@ -69,6 +83,9 @@ for eje,a,b,p0,p1,z0,z1,nx,nz in mapa.VENTANAS:
     for i in range(1,nx): part('Yeso',F,(-w/2+w*i/nx,0,(z0+z1)/2),(.035,.05,z1-z0),.003)
     for i in range(1,nz): part('Yeso',F,(0,0,z0+(z1-z0)*i/nz),(w,.05,.035),.003)
 
+for i,(x,y,z0,z1,r) in enumerate(mapa.COLUMNAS):
+    b=GEO[('Columna',1900,i)]=bmesh.new(); n=40; an=[[b.verts.new((x+r*math.cos(2*math.pi*k/n),y+r*math.sin(2*math.pi*k/n),z)) for k in range(n)] for z in (z0,z1)]
+    for k in range(n): b.faces.new((an[0][k],an[0][(k+1)%n],an[1][(k+1)%n],an[1][k])).smooth=True
 # ----------------------------------------------------------------- objetos
 def a_cota(z,fn):
     """Ejecuta fn y sube todo lo que haya creado."""
@@ -100,7 +117,7 @@ for x,y in ((74.9,80.4),(77.5,80.4),(80.1,80.4),(82.7,80.4),(85.3,80.5),(88.1,80
             (74.8,83.1),(77.6,83.2),(80.5,82.7),(84.4,83.6),(90.2,82.6),(94.6,82.1),
             (73.6,85.2),(79.0,85.9),(82.1,86.4),(87.3,85.0),
             (76.1,91.3),(76.8,91.8),(76.3,92.4),(75.4,92.1),(77.2,92.9),(75.9,93.3),(76.9,94.0),   # apiñadas
-            (81.0,89.3),(83.9,92.9),(84.4,89.0),(87.9,94.9),(91.2,91.8),(94.5,94.3),(94.9,91.0),(80.2,95.2)): lampara(x,y)
+            (81.0,89.3),(83.9,92.9),(84.4,89.0),(87.9,94.9),(91.2,91.8),(94.5,94.3),(94.9,91.0),(77.9,95.0)): lampara(x,y)
 lampara(86.4,87.7,False); lampara(89.6,87.4,False)
 def atraviesa(x,y,z,giro=0,vuelco=0,luz=None,choque=None):
     """Lámpara que no respeta la geometría: hundida, tumbada dentro de un muro o colgada del revés."""
@@ -125,6 +142,12 @@ atraviesa(101.0,81.6,-1.02,luz=(101.0,81.6,.85),choque=[101.0,81.6,.36,.5,.5,.72
 atraviesa(98.35,70.2,2.2,0,R(180))
 # Cuartos pequeños: como mucho una cosa en cada uno
 silla(85.5,63.5,math.pi*.25); sofa(42.3,90.5,math.pi,k='Pana',seats=2); ph('television_02',44.95,78.9,2.4); ph('potted_plant_01',78.1,21.5,0); ph('ArmChair_01',63.3,19.8,math.pi/2,hmax=.9)
+# Piscinas
+silla(105,138.2,math.pi); lathe_loop('Flotador',[(.42+.13*math.cos(2*math.pi*i/20),.13*math.sin(2*math.pi*i/20)) for i in range(20)],Matrix.Translation((88.4,113.4,-.09)),seg=48)
+ph('painted_wooden_bench',34.4,99.0,math.pi,hmax=.6)
+# Hoyo: un televisor. Sala de relojes: quince, todos a la misma hora.
+a_cota(-1.2,lambda:ph('television_02',17,107.2,math.pi))
+for i,(x,z) in enumerate(((15.1,1.7),(16.2,1.45),(17.0,1.95),(17.9,1.6),(18.6,1.2),(19.1,1.9),(20.1,1.55),(20.9,1.95),(21.5,1.3),(22.3,1.7),(23.4,1.95),(23.9,1.4),(24.9,1.75),(25.8,1.35),(26.7,1.8))): ph("wall_clock",x,131.97,math.pi,z=z,coll=False)
 # Menguante: la silla del fondo es pequeña
 ph('plastic_monobloc_chair_01',117.6,75.5,math.pi/2,s=.62)
 # Casa
@@ -161,6 +184,11 @@ for L in mapa.LUCES:
         box('Marco',x-a-.03,y+s*(b+.015)-.015,z-.05,x+a+.03,y+s*(b+.015)+.015,z); box('Marco',x+s*(a+.015)-.015,y-b,z-.05,x+s*(a+.015)+.015,y+b,z)
     box(('DifusorFrio' if L['frio'] else 'Difusor') if L['on'] else 'Apagado',x-a,y-b,z-.035,x+a,y+b,z-.03)
     LIGHTS.append(dict(L,x=x,y=y,w=w,d=d))
+for x0,y0,x1,y1,z,w in mapa.CLARABOYAS:
+    box('Claraboya',x0,y0,z-.03,x1,y1,z-.01)
+for x,y,z,s,w in mapa.FOCOS: box('DifusorFrio',min(x,x+s*.03),y-.35,z-.2,max(x,x+s*.03),y+.35,z+.2)
+if 'unity' not in ARGS:
+    for x0,y0,x1,y1,f,a in mapa.AGUA: box('AguaReal',x0,y0,a-.001,x1,y1,a)
 objs=finish()
 for k in ('Difusor','DifusorFrio','Panel','VentanaLuz'):
     for o in objs.get(k,[]): o.visible_diffuse=False; o.visible_shadow=False
@@ -169,6 +197,9 @@ def area(x,y,z,w,d,power,col):
     o=bpy.data.objects.new('Luz',ld); o.location=(x,y,z); S.collection.objects.link(o)
 for L in LIGHTS:
     if L['on']: area(L['x'],L['y'],L['z']-.06,L['w'],L['d'],L['watts'],(.84,.95,1) if L['frio'] else (1,.95,.76))
+for x0,y0,x1,y1,z,w in mapa.CLARABOYAS: area((x0+x1)/2,(y0+y1)/2,z-.06,x1-x0-.02,y1-y0-.02,w,(.90,.98,1))
+for x,y,z,s,w in mapa.FOCOS:
+    area(x+s*.06,y,z,.4,.7,w,(.62,.93,1)); o=S.collection.objects[-1]; o.rotation_euler=(0,-s*math.pi/2,0)
 for x,y,z,pw,col in POINTS:
     ld=bpy.data.lights.new('Punto','POINT'); ld.energy=pw*(.60 if 72<x<102 and y>69 else 1); ld.color=col; ld.shadow_soft_size=.1
     o=bpy.data.objects.new('Punto',ld); o.location=(x,y,z); S.collection.objects.link(o)
@@ -219,7 +250,7 @@ def look_at(p, t):
     cam.location = p; cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
 
 VIEWS=mapa.VISTAS
-prev,ruta=V.alcance(mapa.SPAWN,COLL); RUTAS=[]; fallos=[]
+cols=[[x,y,(a+b)/2,2*r,2*r,b-a] for x,y,a,b,r in mapa.COLUMNAS]; prev,ruta=V.alcance(mapa.SPAWN,COLL+cols); RUTAS=[]; fallos=[]
 for n,p in mapa.DESTINOS.items():
     r=ruta(p)
     if r is None: fallos.append(n)

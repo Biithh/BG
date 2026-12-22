@@ -33,6 +33,15 @@ def export_unity():
             for i in n.inputs:
                 if i.is_linked and i.type != 'VECTOR': stack.append(i.links[0].from_node)
         return None
+    def canal(sock):
+        """Canal de la textura que alimenta una entrada (las empaquetadas llevan rugosidad en G y metal en B)."""
+        while sock.is_linked:
+            l = sock.links[0]; n = l.from_node
+            if n.type in ('SEPARATE_COLOR', 'SEPRGB'): return list(n.outputs).index(l.from_socket)
+            if n.type == 'TEX_IMAGE': return 0
+            sock = next((i for i in n.inputs if i.is_linked and i.type != 'VECTOR'), None)
+            if sock is None: return 0
+        return 0
     mats = {}
     used = {ms.material for o in S.objects if o.type == 'MESH' for ms in o.material_slots if ms.material}
     for m in used:
@@ -44,8 +53,8 @@ def export_unity():
         if bi: rec['base'] = copy(bi.image); rec['color'] = [1, 1, 1]
         ri = upstream(p.inputs['Roughness']); mi = upstream(p.inputs['Metallic'])
         if ri or mi:
-            r = px(ri.image)[..., 0] * m.get('rough_mul', 1.0) if ri else np.full((8, 8), rec['rough'], np.float32)
-            mt = px(mi.image)[..., 0] if mi else np.full(r.shape, rec['metal'], np.float32)
+            r = px(ri.image)[..., canal(p.inputs['Roughness'])] * m.get('rough_mul', 1.0) if ri else np.full((8, 8), rec['rough'], np.float32)
+            mt = px(mi.image)[..., canal(p.inputs['Metallic'])] if mi else np.full(r.shape, rec['metal'], np.float32)
             if mt.shape != r.shape: mt = np.full(r.shape, float(mt.mean()), np.float32)
             out = np.zeros(r.shape + (4,), np.float32); out[..., 0] = mt; out[..., 3] = 1 - np.clip(r, 0, 1)
             rec['ms'] = write_png(m.name + '_MS.png', out)
@@ -82,7 +91,7 @@ def export_unity():
         ld = o.data; R = o.matrix_world.to_3x3().normalized()
         lights.append(dict(type=ld.type, pos=list(o.matrix_world.translation), dir=list(R @ Vector((0, 0, -1))), up=list(R @ Vector((0, 1, 0))),
                            size=[getattr(ld, 'size', .1), getattr(ld, 'size_y', getattr(ld, 'size', .1))], energy=ld.energy, color=list(ld.color)))
-    nivel = dict(leaves=LEAVES,spawn=list(mapa.SPAWN),mira=list(mapa.MIRA),lights=lights,colliders=COLL,materials=list(mats.values()),zonas=ZONAS,rutas=RUTAS)
+    nivel = dict(leaves=LEAVES,spawn=list(mapa.SPAWN),mira=list(mapa.MIRA),lights=lights,colliders=COLL,materials=list(mats.values()),agua=mapa.AGUA,sonido=mapa.SONIDO,vado=mapa.VADO,zonas=ZONAS,rutas=RUTAS)
     (UNITY / 'Nivel20.json').write_text(json.dumps(nivel, default=list))
     (UNITY / 'Audio').mkdir(exist_ok=True)
     for w in (HERE / 'Audio').glob('*.wav'): (UNITY / 'Audio' / w.name).write_bytes(w.read_bytes())

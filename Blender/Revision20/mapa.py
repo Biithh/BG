@@ -191,6 +191,74 @@ luz(2.2,16,(9.7,21.5)); luz(2.15,12,(24,21.5))
 hueco(66,81,0,67,82.1,2.1); cuarto(67,80.4,0,69,84,2.2); hueco(67.8,84,0,68.9,88,2.05); cuarto(67,88,0,71,91,2.3); hueco(71,89,0,72,90.1,2.1)
 luz(2.2,14,(68,82.3)); luz(2.3,7,(68.5,89.6))
 
+# ================================================================ 15 · Las piscinas
+# Todo de azulejo pequeño y blanco. La piscina seca es la antesala: detrás de ella el agua sigue ahí.
+AGUA=[]; CLARABOYAS=[]; COLUMNAS=[]; FOCOS=[]
+for n in ('Canal','Columnas','Pozo','Terrazas','Isla','Banos'): V.zona(n,pared='Gresite',suelo='Gresite',techo='Gresite',rodapie=False)
+def vaso(zona,x0,y0,x1,y1,fondo,agua,z=0): aire(zona,x0,y0,fondo,x1,y1,z,True); AGUA.append((x0,y0,x1,y1,fondo,agua))
+def claraboya(zona,x0,y0,x1,y1,z,watts,h=1.5): aire(zona,x0,y0,z,x1,y1,z+h,True); CLARABOYAS.append((x0,y0,x1,y1,z+h,watts))
+def columna(x,y,z0,z1,r=.4775): COLUMNAS.append((x,y,z0,z1,r))
+# Túnel desde la piscina seca: a mitad de camino el suelo ya está mojado
+arco('Canal','y',56,96,103,2.6,1.3); vaso('Canal',54.7,98,57.3,102,-.3,-.12)
+# Sala de las columnas, con el agua por la cintura
+aire('Columnas',44,103,0,74,121,4.4); vaso('Columnas',47,106,71,118,-.95,-.15)
+escalera('y-',53,106,59,107.8,-.95,0,6); escalera('x+',69.2,110.4,71,113.6,-.95,0,6)
+for x in (51,59,67):
+    for y in (110,115): columna(x,y,-.95,4.4)
+for x in (49.5,57.5,65.5): claraboya('Columnas',x,108.5,x+3,115.5,4.4,1150)
+# Pozo azul: casi a oscuras, honda, iluminada desde dentro
+aire('Pozo',78,97.2,0,94,121,7); vaso('Pozo',80.5,101,92,121,-3.2,-.15); escalera('y-',80.5,101,82.3,106.8,-3.2,0,19)
+arco('Pozo','x',112,74,78,2.6,1.5); ventana('Lamparas','y',80,83.4,96,97.2,.95,2.35,3,2)
+for y in (104,109,114,119): FOCOS.append((92,y,-1.3,-1,34))
+for y in (110,116): FOCOS.append((80.5,y,-1.3,1,34))
+claraboya('Pozo',79,98,80.4,99.4,7,120)
+# Terrazas: cuatro láminas de agua, cada una por encima de la anterior
+aire('Terrazas',46,125,0,72,146,6.6)
+for k in range(4):
+    y=129+4*k; z=.6*(k+1); solido(46,y,0,72,y+4 if k<3 else 146,z); escalera('y+',46.6,y-1.2,49.4,y,z-.6,z,4)
+for k in range(4):
+    y=129.6+4*k; z=.6*(k+1); vaso('Terrazas',50.4,y,70,y+2.6,z-.5,z-.1,z); solido(69.4,y,z-.5,70,y+2.6,z-.25)
+arco('Terrazas','y',50,121,125,2.2,1.4); arco('Terrazas','y',66,121,125,2.2,1.4)
+for x in (52,60,68): claraboya('Terrazas',x,130,x+1.8,142,6.6,1150)
+# Desde la última terraza, un pasillo que termina en el aire, sobre el agua honda
+aire('Canal',72,142.6,2.4,86,144.4,4.7); aire('Canal',84,121,2.4,86,142.6,4.7)
+aire('Canal',72,126,0,97,127.8,2.1); aire('Canal',95,127.8,0,97,128,2.1,True)
+# La isla
+aire('Isla',94,128,0,116,148,5); vaso('Isla',95.2,129.2,114.8,146.8,-.5,-.12)
+solido(102.4,129.2,-.5,108,129.7,-.25); solido(103.4,136.4,-.5,106.6,139.6,0); solido(104.2,135.9,-.5,105.8,136.4,-.25); claraboya('Isla',103.4,136.4,106.6,139.6,5,1050,2.4)
+# Baños: lo pequeño también se ha inundado
+puerta('Banos','y',101.5,90); aire('Banos',100.6,90.2,0,102.4,97.4,2.4); aire('Banos',94,98.4,0,97,99.8,2.2,True)
+aire('Banos',97,97.4,0,103,103.4,2.7); vaso('Banos',98.4,99.4,101.6,102.4,-.7,-.12); escalera('x-',98.4,99.4,99.6,100.6,-.7,0,4)
+aire('Banos',101.6,103.4,0,102.8,105,2.1,True); aire('Banos',100,105,0,107,108,2.4); aire('Banos',99.2,106.2,0,100,107.3,2.1,True); aire('Banos',96,105.4,0,99.2,108.6,2.2)
+vaso('Banos',96.3,105.7,98.4,108.3,-.5,-.1); solido(98.1,105.7,-.5,98.4,108.3,-.25)
+aire('Banos',104,108,0,106.4,128,2.8); vaso('Banos',104,110,106.4,126,-.5,-.12); solido(104,110,-.5,106.4,110.4,-.25); solido(104,125.6,-.5,106.4,126,-.25)
+for y in (112,117.5,123): claraboya('Banos',104.7,y,105.7,y+1,2.8,105,1)
+# Vestuario y canal estrecho, por el lado de las medias paredes
+puerta('Canal','y',33.2,94); aire('Canal',32,94.2,0,41,99.5,2.4); aire('Canal',38.5,99.5,0,40.7,108,2.3); aire('Canal',40.7,106,0,44,108,2.3)
+vaso('Canal',38.5,101,40.7,108,-.5,-.12); vaso('Canal',40.7,106,43.4,108,-.5,-.12); solido(38.5,101,-.5,40.7,101.4,-.25); solido(43,106,-.5,43.4,108,-.25)
+aire('Canal',37.5,104,-.5,38.5,105.2,2.1,True); escalera('x-',37.5,104,38.5,105.2,-.5,0,2); AGUA.append((38,104,38.5,105.2,-.25,-.12)); aire('Canal',31.6,102,0,37.5,107.4,2.5); vaso('Canal',32.8,103,36.2,106.4,-.8,-.12); escalera('x+',35,103,36.2,104,-.8,0,4)
+luz(2.4,30,(36.5,97),frio=True); luz(2.3,16,(39.7,103),frio=True,rot=True); luz(2.5,26,(34.5,104.7),frio=True); luz(2.4,18,(101.5,94),frio=True,rot=True); luz(2.7,34,(100,100.8),frio=True); luz(2.4,18,(103,106.5),frio=True)
+luz(2.2,12,(97.7,107),frio=True); luz(4.7,22,(78,143.5),(85,132),frio=True); luz(2.1,14,(77,127),(90,127),frio=True)
+
+# ================================================================ 16 · Más amarillo, al noroeste
+aire('Largo',2,94,0,5,114,2.5); aire('Largo',5,111.4,0,6,113.2,2.3,True)
+for y in (96,104): solido(2,y,0,2.35,y+.7,2.5); solido(4.65,y,0,5,y+.7,2.5); solido(2.35,y,2.3,4.65,y+.7,2.5)
+aire('Medias',10,94,0,12.4,98,2.2,True)
+# Un hoyo con gradas y un televisor al fondo, mirado por nadie
+aire('Norte',6,98,0,28,116,2.7)
+for k in range(4): aire('Norte',11+k,101+k,-.3*(k+1),23-k,113-k,0,True)
+solido(6,104,0,8.4,110,2.7); solido(24.8,98,0,28,103.4,2.7); solido(12.6,98,0,13.8,99.6,2.7); solido(6,115.2,2.4,28,116,2.7)
+for x,y in ((9.6,100),(24.6,106.6),(10,114.4)): pilar(x,y,0,2.7,.7)
+luz(2.7,90,(17,107)); luz(2.7,45,(26.8,109)); luz(2.7,40,(7.4,99.5)); luz(2.7,40,(21,99.8),(9.5,107),on=False)
+# Escalera a un mirador ciego: solo sirve para ver el agua
+V.zona('Mirador'); aire('Mirador',28,112,0,43.6,114,5.1); escalera('x+',28,112,33.2,114,0,2.7,16); solido(33.2,112,0,43.6,114,2.7); ventana('Mirador','x',112.2,113.8,43.6,44,3.55,4.3,2,1)
+luz(5.1,50,(37,113))
+# Pasillo de puertas: detrás de casi todas no hay nada
+aire('Norte',6.4,116,0,7.8,117.4,2.2,True); aire('Norte',6,117.4,0,43.8,119,2.3); puerta('Norte','x',118.2,43.8)
+for x in (9,13,17,21,25): puerta('Norte','y',x,119); aire('Norte',x-.8,119.2,0,x+.8,123 if x==21 else 120.8,2.3)
+aire('Norte',14,123,0,28,132,2.6); solido(23.4,126.4,0,28,127.6,2.6); pilar(17.6,127.2,0,2.6,.6)
+luz(2.3,16,(8.5,118.2),(19,118.2),(30.5,118.2),(41,118.2)); luz(2.6,55,(20,130.6)); luz(2.6,36,(25.5,125),(25.5,130.6)); luz(2.6,24,(16,125),on=False)
+
 # Refuerzos: los grupos claros se ven desde lejos y dejan entre medias tramos en penumbra
 luz(2.8,50,(22.5,11),(8.5,14)); luz(2.7,50,(13.5,30.5),(18.5,30),(25.5,42),(16.5,47),(9.5,59),(18.5,52.5),(25.5,52),(25.5,25.5))
 luz(6,100,(58.5,52),(58.5,38),(74,52),(66.5,45)); luz(2.9,44,(41.5,46),(56,29.5),(70,29.5),(82,55))
@@ -199,7 +267,9 @@ luz(3.2,62,(94,37.5),(104.5,32),(109.5,32),(116.5,45),(94,55),(109.5,58.8),(99.5
 luz(-1,30,(96.7,47.8),(106.7,53)); luz(-.8,24,(86,48)); luz(8,130,(98,8),(106,12)); luz(2.6,46,(88.8,40)); luz(3.6,60,(48.5,87),(63.5,86),frio=True)
 
 # Vistas de control (ojo, objetivo)
-VISTAS=dict(Noclip1=((85.9,88,1.61),(88.2,89.8,.35)),Noclip2=((90.6,92.8,1.61),(92.4,96,1)),Noclip3=((75.6,84.4,1.61),(72,83,1.1)),Noclip4=((82.9,81.2,1.61),(85.6,82.2,2.2)),Rendija=((85.4,69.65,1.61),(90,69.4,1.3)),Alto=((93.5,66.8,1.61),(95,70.6,2.9)),Rincon=((88.3,65,1.61),(85.6,63.4,.7)),Trastero=((42.2,72.4,1.61),(42.2,81,1.2)),SofaCuarto=((44.9,88.4,1.61),(41.5,90.8,.6)),
+VISTAS=dict(Tunel=((56,93.5,1.61),(56,104,1.2)),Columnas=((45.3,104.4,1.61),(68,116,.6)),Vado=((56,109,.7),(70,116,.9)),Pozo=((79.2,99,1.61),(89,116,-.8)),PozoAlto=((85,123,4.01),(86,108,-1)),VentanaPozo=((79.9,93.4,1.61),(82.6,99,1.1)),
+ Terrazas=((58,126,1.61),(62,141,1.9)),TerrazaAlta=((70.8,145,4.01),(55,130,.3)),Isla=((105.2,128.6,1.61),(105,138,.6)),CanalAgua=((105.2,108.6,1.61),(105.2,126,.9)),Bano=((102.4,97.9,1.61),(98.5,102.5,-.2)),Banito=((99,105.8,1.61),(96.6,108,-.2)),Vestuario=((40.4,94.8,1.61),(34,99,.8)),Canal=((39.6,99.9,1.61),(39.4,108,.6)),
+ Hoyo=((9.2,113.2,1.61),(18,106,-.8)),Mirador2=((41.2,113,4.31),(50,112.6,2.2)),Puertas=((6.6,118.6,1.61),(26,118.1,1.3)),Relojes=((20.4,125.2,1.61),(20.8,132,1.5)),Noclip1=((85.9,88,1.61),(88.2,89.8,.35)),Noclip2=((90.6,92.8,1.61),(92.4,96,1)),Noclip3=((75.6,84.4,1.61),(72,83,1.1)),Noclip4=((82.9,81.2,1.61),(85.6,82.2,2.2)),Rendija=((85.4,69.65,1.61),(90,69.4,1.3)),Alto=((93.5,66.8,1.61),(95,70.6,2.9)),Rincon=((88.3,65,1.61),(85.6,63.4,.7)),Trastero=((42.2,72.4,1.61),(42.2,81,1.2)),SofaCuarto=((44.9,88.4,1.61),(41.5,90.8,.6)),
  Mini=((64.4,25.2,1.61),(67.2,22.2,1)),Aseo=((76,24.6,1.61),(78.2,21.4,.6)),Nicho=((65.8,20.3,1.61),(63,19.5,.7)),Atajo=((25.2,22.3,1.61),(22.6,20.4,1.1)),Lampara2=((93,93,1.61),(76,84,.9)),Lampara3=((84.5,85.5,1.61),(79.5,95.5,1.6)),Cruzada=((97.2,71.4,1.61),(98.4,69.6,1.7)),Fuga=((101.5,93.5 if 0 else 89.4,1.61),(101.2,82,.5)),Masas=((18.7,23.6,1.61),(20,42,1.2)),Tarima=((20.6,50,1.61),(10,57,1.3)),Entrada=((8.6,8.4,1.61),(22,17,1.2)),Largo=((3.5,15.5,1.61),(3.5,60,1.3)),Penumbra=((33,28,1.61),(38,46,1.4)),
  Ventana=((36.4,37.6,1.61),(56,44,-.6)),Hondo=((46.3,33.6,1.61),(66,50,-.6)),Sillas=((73,52.5,-1.39),(50,45,-1.6)),Muro=((54.6,46.9,-1.39),(48,45,-1.3)),
  Altos=((52,60.8,4.91),(80,59.6,4.6)),Mirador=((63.7,59.4,4.91),(60,46,-2.5)),Rellano=((37.5,16.5,1.61),(56,11.5,1.6)),Casa=((65,11.8,2.51),(91,11.8,2.3)),
@@ -207,10 +277,13 @@ VISTAS=dict(Noclip1=((85.9,88,1.61),(88.2,89.8,.35)),Noclip2=((90.6,92.8,1.61),(
  Cruce=((91.3,39,1.61),(87.4,52,1.9)),Columnata=((48,61.5,1.61),(76,67.5,1.2)),Arcos=((60.5,67,1.61),(56,56,1.2)),Medias=((9.2,67.4,1.61),(30,84,1)),Recinto=((22,85.9,1.61),(27,81.6,.6)),
  Piscina=((51.5,79.5,1.61),(60,90,-.6)),Lamparas=((73,79,1.61),(90,91,1.2)),Resplandor=((77,65.4,1.61),(77,80,1.3)),Menguante=((101.2,75.5,1.61),(118,75.5,1.0)),
  Pozos=((94,31.3,1.61),(110,52,-.4)),Bajo=((97,45,-1.39),(112,56,-1.6)),Galeria=((92.5,48,-1.39),(77,48,-1.6)),Escalon=((87.7,49.4,1.61),(87.7,57,4.2)))
-DESTINOS=dict(Cuartito=(9,22,0),Atajo=(24,21.5,0),Rincon=(87.6,64.6,0),Alto=(94.3,68,0),Celda=(97.6,70.2,0),Trastero=(44.3,78,0),CuartoSofa=(43.8,89,0),Nicho=(65.4,19.8,0),Aseo=(77,22,0),Conducto=(68.3,86,0),Masas=(14,46.5,0),Tarima=(12,56,.54),Pasillo=(3.5,92,0),Penumbra=(35,30,0),PaseoHondo=(43,45,0),Fondo=(56,38,-3),EscaleraEste=(76.2,54,-.5),Altos=(65,60.5,3.3),Bajada=(37,60.2,0),Rellano=(56,14,.9),Salon=(73,8,.9),
+DESTINOS=dict(Columnas=(56,112,-.95),PozoFondo=(88,112,-3.2),PozoBorde=(93,115,0),Terraza=(60,144.6,2.4),Trampolin=(85,122.5,2.4),Isla=(104,137.2,0),CanalAgua=(105.2,118,-.5),Bano=(102.3,98.2,0),Banito=(98.8,106.8,0),Vestuario=(33,97,0),BanoOeste=(32.2,104.5,0),
+ Hoyo=(17,105.4,-1.2),Mirador=(42.6,113,2.7),Relojes=(20,129,0),Armario=(13,120.2,0),Cuartito=(9,22,0),Atajo=(24,21.5,0),Rincon=(87.6,64.6,0),Alto=(94.3,68,0),Celda=(97.6,70.2,0),Trastero=(44.3,78,0),CuartoSofa=(43.8,89,0),Nicho=(65.4,19.8,0),Aseo=(77,22,0),Conducto=(68.3,86,0),Masas=(14,46.5,0),Tarima=(12,56,.54),Pasillo=(3.5,92,0),Penumbra=(35,30,0),PaseoHondo=(43,45,0),Fondo=(56,38,-3),EscaleraEste=(76.2,54,-.5),Altos=(65,60.5,3.3),Bajada=(37,60.2,0),Rellano=(56,14,.9),Salon=(73,8,.9),
  Dormitorio=(82,9,.9),Cocina=(70,14,.9),Patio=(115,12,0),Tubo=(105.5,27,0),Columnata=(66,66,0),Medias=(22,84,0),Piscina=(56,88,-1.44),Lamparas=(76,82,0),Menguante=(116,75.5,0),Pozos=(94,50,0),Bajo=(97,50,-3),Cruce=(88,45,0))
 
 _l={}
 for L in LUCES:
     k=(round(L['x']),round(L['y']),L['z']); _l[k]=L if k not in _l or L['on'] else _l[k]
 LUCES[:]=_l.values()
+SONIDO=[(59,112,1.5),(86,111,1),(60,135,2.5),(105,138,1.5),(39.6,104,1)]
+VADO=[(88,113),(83.2,107.6),(81.4,106.4),(81.4,99.4)]   # prueba de nado: del centro del pozo azul a la orilla

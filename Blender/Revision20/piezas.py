@@ -569,6 +569,12 @@ def finish():
                 elif ax == 0: uv = (co.y * (1 if nrm.x > 0 else -1), co.z)
                 else: uv = (co.x * (-1 if nrm.y > 0 else 1), co.z)
                 if k in ('Papel','Rayas','Lunares','Azulejo','Zocalo','Lino','Mosaico','Revoco','Rodapie','Yeso') and ax!=2: uv=(co.x+co.y,co.z)
+                if k=='Columna':
+                    x,y,_,_,r=mapa.COLUMNAS[cj]; cc=f.calc_center_median(); a0=math.atan2(cc.y-y,cc.x-x); d=math.atan2(co.y-y,co.x-x)-a0
+                    uv=(r*(a0+(d+math.pi)%(2*math.pi)-math.pi),co.z)
+                if k=='Boveda':
+                    _,eje,c,_,_,r,arr,_=mapa.ARCOS[cj]; q=co.x-c if eje=='y' else co.y-c
+                    uv=(r*math.atan2(co.z-arr,q),co.y if eje=='y' else co.x)
                 lp[uvl].uv = uv
         bm.to_mesh(me); bm.free()
         me.materials.append(M[k])

@@ -248,12 +248,13 @@ public static class Backrooms20
             bool emisivo = r.sharedMaterials.Any(m => m && m.IsKeywordEnabled("_EMISSION"));
             bool transp = r.sharedMaterials.Any(m => m && m.renderQueue >= 3000);
             if (emisivo || transp || r.sharedMaterials.Any(m => m && m.name=="Yeso")) r.shadowCastingMode = ShadowCastingMode.Off;
-            if (transp) GameObjectUtility.SetStaticEditorFlags(r.gameObject, flags & ~(StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic));
+            // la luz de las claraboyas la ponen sus lámparas; el panel solo se ve encendido
+            if (transp || n.StartsWith("Claraboya_")) GameObjectUtility.SetStaticEditorFlags(r.gameObject, flags & ~(StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic));
             // solo tapan la vista los paramentos macizos; vidrios, plantas y muebles no
-            else if (!new[] { "Papel", "Lino", "Rayas", "Lunares", "Azulejo", "Techo", "Moqueta", "Suelo",  "Parquet", "Mosaico", "Revoco", "Acera", "Asfalto", "Bordillo" }.Any(k => n.StartsWith(k + "_")))
+            else if (!new[] { "Papel", "Lino", "Rayas", "Lunares", "Azulejo", "Techo", "Moqueta", "Suelo",  "Parquet", "Mosaico", "Revoco", "Acera", "Asfalto", "Bordillo", "Gresite", "Boveda" }.Any(k => n.StartsWith(k + "_")))
                 GameObjectUtility.SetStaticEditorFlags(r.gameObject, flags & ~StaticEditorFlags.OccluderStatic);
             var so = new SerializedObject(r);
-            float escala = n.StartsWith("Techo") || n.StartsWith("Moqueta") || n.StartsWith("Papel") || n.StartsWith("Suelo") ? .8f :
+            float escala = n.StartsWith("Techo") || n.StartsWith("Moqueta") || n.StartsWith("Papel") || n.StartsWith("Suelo") || n.StartsWith("Gresite") || n.StartsWith("Boveda") || n.StartsWith("Columna") ? .8f :
                            (n.StartsWith("Sofa") || n.StartsWith("Arm") || n.StartsWith("Colchon") || n.StartsWith("cardboard") || n.StartsWith("plastic") ? 1.6f : 1.2f);
             if(n.StartsWith("Marfil")||n.StartsWith("Porcelana"))escala=18f;
             if(n.StartsWith("Yeso")||n.StartsWith("Laton")||n.StartsWith("Maniqui")||n.StartsWith("Blanco"))escala=4.5f;
@@ -340,12 +341,40 @@ public static class Backrooms20
         var probeRoot = new GameObject("Reflejos");
         foreach(Dictionary<string,object> z in (List<object>)nivel["zonas"])foreach(List<object> q in (List<object>)z["cajas"]){
             var p0=U(q.GetRange(0,3)); var p1=U(q.GetRange(3,3)); var tam=p1-p0;
-            if(tam.x*tam.z<5)continue;
+            if(tam.x*tam.z<5 || tam.y<1.5f || p0.y<-3.1f)continue; // los vasos usan la sonda de su sala
             var centro=(p0+p1)/2;centro.y=p0.y+1.7f;
             for(int k=1;k<12 && Physics.CheckSphere(centro,.5f);k++)centro=new Vector3((p0.x+p1.x)/2+Mathf.Cos(k*2.4f)*Mathf.Min(k*.4f,tam.x*.4f),p0.y+1.7f,(p0.z+p1.z)/2+Mathf.Sin(k*2.4f)*Mathf.Min(k*.4f,tam.z*.4f));
             var rp=new GameObject("Sonda "+z["n"]).AddComponent<ReflectionProbe>(); rp.transform.SetParent(probeRoot.transform); rp.transform.position=centro;
             rp.mode=ReflectionProbeMode.Baked; rp.size=tam+Vector3.one*.4f; rp.center=(p0+p1)/2-centro;
-            rp.boxProjection=true; rp.resolution=128; rp.hdr=true; rp.clearFlags=ReflectionProbeClearFlags.SolidColor; rp.backgroundColor=Color.black;
+            rp.boxProjection=true; rp.blendDistance=.05f; rp.resolution=128; rp.hdr=true; rp.clearFlags=ReflectionProbeClearFlags.SolidColor; rp.backgroundColor=Color.black;
+        }
+        // agua: planos con sombreador propio y zonas donde se flota
+        var urp=AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Generado/URP.asset"); var urpSo=new SerializedObject(urp);
+        urpSo.FindProperty("m_RequireDepthTexture").boolValue=true; urpSo.FindProperty("m_RequireOpaqueTexture").boolValue=true; urpSo.FindProperty("m_OpaqueDownsampling").intValue=0;
+        urpSo.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(urp);
+        var sombreador=AssetDatabase.LoadAssetAtPath<Shader>("Assets/Scripts/Agua20.shader");
+        if(!sombreador || ShaderUtil.ShaderHasError(sombreador))throw new Exception("El sombreador del agua no compila");
+        var matAgua=AssetDatabase.LoadAssetAtPath<Material>(DIR+"Materiales/Agua20.mat");
+        if(!matAgua){matAgua=new Material(sombreador);AssetDatabase.CreateAsset(matAgua,DIR+"Materiales/Agua20.mat");} matAgua.shader=sombreador; matAgua.SetVector("_Absorcion",new Vector4(.20f,.045f,.032f,0));
+        var plano=new Mesh{name="Agua"}; plano.vertices=new[]{new Vector3(-.5f,0,-.5f),new Vector3(-.5f,0,.5f),new Vector3(.5f,0,.5f),new Vector3(.5f,0,-.5f)};
+        plano.triangles=new[]{0,1,2,0,2,3}; plano.RecalculateNormals(); AssetDatabase.DeleteAsset(DIR+"Agua20.asset"); AssetDatabase.CreateAsset(plano,DIR+"Agua20.asset");
+        var aguaRoot=new GameObject("Agua"); var aguas=new List<Bounds>();
+        foreach(List<object> w in (List<object>)nivel["agua"]){
+            float x0=F(w[0]),y0=F(w[1]),x1=F(w[2]),y1=F(w[3]),f=F(w[4]),a=F(w[5]);
+            var o=new GameObject("Lamina"); o.transform.SetParent(aguaRoot.transform); o.transform.position=new Vector3((x0+x1)/2,a,(y0+y1)/2); o.transform.localScale=new Vector3(x1-x0,1,y1-y0);
+            o.AddComponent<MeshFilter>().sharedMesh=plano; var mr=o.AddComponent<MeshRenderer>(); mr.sharedMaterial=matAgua; mr.shadowCastingMode=ShadowCastingMode.Off; mr.receiveShadows=false;
+            var sitio=new Vector3((x0+x1)/2,a+1.4f,(y0+y1)/2);
+            if(!probeRoot.GetComponentsInChildren<ReflectionProbe>().Any(q=>Mathf.Abs(q.transform.position.x+q.center.x-sitio.x)<q.size.x/2&&Mathf.Abs(q.transform.position.y+q.center.y-sitio.y)<q.size.y/2&&Mathf.Abs(q.transform.position.z+q.center.z-sitio.z)<q.size.z/2)){
+                var rp=new GameObject("Sonda agua").AddComponent<ReflectionProbe>(); rp.transform.SetParent(probeRoot.transform); rp.transform.position=sitio;
+                rp.mode=ReflectionProbeMode.Baked; rp.size=new Vector3(x1-x0+.4f,3.4f,y1-y0+4); rp.boxProjection=true; rp.blendDistance=.05f; rp.resolution=128; rp.hdr=true; rp.clearFlags=ReflectionProbeClearFlags.SolidColor; rp.backgroundColor=Color.black;
+            }
+            var ancla=new GameObject("Ancla").transform; ancla.SetParent(aguaRoot.transform); ancla.position=new Vector3((x0+x1)/2,a+1.4f,(y0+y1)/2); mr.probeAnchor=ancla;
+            var b=new Bounds(); b.SetMinMax(new Vector3(x0,f-.1f,y0),new Vector3(x1,a,y1)); aguas.Add(b);
+        }
+        var clipAgua=AssetDatabase.LoadAssetAtPath<AudioClip>(DIR+"Audio/Piscinas.wav"); float desfase=0;
+        foreach(List<object> q in (List<object>)nivel["sonido"]){
+            var s=new GameObject("Sonido de agua").AddComponent<AudioSource>(); s.transform.SetParent(aguaRoot.transform); s.transform.position=U(q);
+            s.clip=clipAgua; s.loop=true; s.playOnAwake=true; s.volume=.16f; s.spatialBlend=1; s.spread=140; s.dopplerLevel=0; s.rolloffMode=AudioRolloffMode.Linear; s.minDistance=5; s.maxDistance=20; s.pitch=.96f+desfase; desfase+=.02f;
         }
         // postprocesado
         var profile = ScriptableObject.CreateInstance<VolumeProfile>();
@@ -367,7 +396,7 @@ public static class Backrooms20
         var cc = player.AddComponent<CharacterController>(); cc.height = 1.8f; cc.radius = .29f; cc.center = new Vector3(0, .9f, 0);
         cc.stepOffset = .32f; cc.slopeLimit = 50; cc.skinWidth = .03f;
         var view = new GameObject("Camara"); view.tag = "MainCamera"; view.transform.SetParent(player.transform, false); view.transform.localPosition = Vector3.up * 1.61f;
-        var cam = view.AddComponent<Camera>(); cam.nearClipPlane = .05f; cam.farClipPlane = 140; cam.fieldOfView = 62;
+        var cam = view.AddComponent<Camera>(); cam.nearClipPlane = .05f; cam.farClipPlane = 170; cam.fieldOfView = 62;
         cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.allowHDR = true;
         var cd = view.AddComponent<UniversalAdditionalCameraData>(); cd.renderPostProcessing = true;
         cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; cd.antialiasingQuality = AntialiasingQuality.High;
@@ -388,6 +417,7 @@ public static class Backrooms20
         foco.gameObject.AddComponent<UniversalAdditionalLightData>().usePipelineSettings=false;
         foco.enabled=false;ex.linterna=foco;
         var rutas=(List<object>)nivel["rutas"];
+        ex.aguas=aguas.ToArray(); ex.vado=((List<object>)nivel["vado"]).Select(o=>new Vector3(F(((List<object>)o)[0]),0,F(((List<object>)o)[1]))).ToArray();
         ex.destinos=rutas.Select(o=>(string)((Dictionary<string,object>)o)["n"]).ToArray();
         ex.largos=rutas.Select(o=>((List<object>)((Dictionary<string,object>)o)["p"]).Count).ToArray();
         ex.pasos=rutas.SelectMany(o=>((List<object>)((Dictionary<string,object>)o)["p"]).Select(p=>U((List<object>)p))).ToArray();
@@ -451,7 +481,7 @@ public static class Backrooms20
         System.IO.Directory.CreateDirectory("Build/Backrooms20");
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
         PlayerSettings.defaultScreenWidth = 1600; PlayerSettings.defaultScreenHeight = 900;
-        PlayerSettings.bundleVersion = "0.20.1";
+        PlayerSettings.bundleVersion = "0.21.0";
         var r = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Backrooms20.unity" }, "Build/Backrooms20/Cartografo.exe",
             BuildTarget.StandaloneWindows64, BuildOptions.None);
         Debug.Log("Backrooms20: compilación " + r.summary.result + ", " + r.summary.totalErrors + " errores, " + (r.summary.totalSize / 1048576) + " MB");

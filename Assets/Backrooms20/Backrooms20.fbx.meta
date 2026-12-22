@@ -52,6 +52,21 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Boveda
+    second: {fileID: 2100000, guid: 5b583fad247c4834bafa28c3e632b668, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Claraboya
+    second: {fileID: 2100000, guid: 59095493e523f4f479f4e6342a2eeb5c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Columna
+    second: {fileID: 2100000, guid: f5eba5b5636609a46a36734872afc9fe, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Cristal
     second: {fileID: 2100000, guid: 60cb6051d69cd9c45bef0ad0149f5547, type: 2}
   - first:
@@ -67,8 +82,18 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Flotador
+    second: {fileID: 2100000, guid: 9b54093ede1bd1d47bff030c2a772b7f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Grafito
     second: {fileID: 2100000, guid: e3f755764c732914fbb0b262d0693a5b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gresite
+    second: {fileID: 2100000, guid: b80b23bb6d8faaa4d835ed673901213e, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -274,6 +299,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: television_02
     second: {fileID: 2100000, guid: bbf578e1c7c06064cb6bc44d31021e37, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wall_clock
+    second: {fileID: 2100000, guid: 2436254c415bbd340969cf726900a779, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wall_clock_glass
+    second: {fileID: 2100000, guid: bfd5ae2721e51824f89814b810da87df, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

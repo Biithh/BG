@@ -26,6 +26,7 @@ public class Explorador20 : MonoBehaviour
         return null;
     }
     public AudioSource aire;
+    public Bounds[] aguas; public Vector3[] vado;
     public string[] destinos; public int[] largos; public Vector3[] pasos;
     CharacterController body;
     Camera eyes;
@@ -101,8 +102,35 @@ public class Explorador20 : MonoBehaviour
             float t0=Time.realtimeSinceStartup;for(int j=0;j<40;j++)yield return null;
             float ms=(Time.realtimeSinceStartup-t0)*25;if(ms>peor){peor=ms;donde=destinos[r];}
         }
+        // Caer al agua honda, quedar a flote y salir nadando por los escalones
+        body.enabled=false;transform.position=new Vector3(vado[0].x,2.4f,vado[0].z);body.enabled=true;Physics.SyncTransforms();drop=0;
+        float minimo=9;for(int k=0;k<420;k++){Andar(Vector3.zero,2.72f,1/60f);minimo=Mathf.Min(minimo,transform.position.y);}
+        float flota=Hundido();bool nada=Mathf.Abs(flota-1.3f)<.12f;
+        for(int k=1;k<vado.Length;k++)for(int n=0;n<900;n++){var d=vado[k]-transform.position;d.y=0;if(d.magnitude<.2f)break;Andar(d.normalized,2.72f,1/60f);}
+        var orilla=vado[vado.Length-1]-transform.position;orilla.y=0;bool sale=orilla.magnitude<.3f&&transform.position.y>-.05f;
+        Debug.Log("PRUEBA20 nado: baja hasta "+minimo.ToString("F2")+", cuerpo sumergido "+flota.ToString("F2")+" m, flota "+nada+", sale "+sale+" en "+transform.position);
+        if(!nada||!sale)bien=-1;
         Debug.Log("PRUEBA20 recorridos "+bien+"/"+destinos.Length+" fotograma más lento "+peor.ToString("F2")+" ms en "+donde+" mapas de luz "+LightmapSettings.lightmaps.Length);
         Application.Quit(bien==destinos.Length?0:1);
+    }
+    // Metros de cuerpo bajo la superficie en el punto actual
+    float Hundido(){
+        var p=transform.position; float h=0;
+        foreach(var a in aguas)if(p.x>a.min.x&&p.x<a.max.x&&p.z>a.min.z&&p.z<a.max.z&&p.y>a.min.y-.3f&&p.y<a.max.y)h=Mathf.Max(h,a.max.y-p.y);
+        return h;
+    }
+    // Un paso de movimiento: andar, vadear (más lento) o flotar con la cabeza fuera
+    void Andar(Vector3 dir,float speed,float dt){
+        float h=Hundido();
+        if(h>1.22f){
+            speed*=.55f;
+            float meta=Mathf.Clamp((h-1.3f+.035f*Mathf.Sin(Time.time*1.7f))*3f,-1.5f,1.7f);
+            drop=Mathf.MoveTowards(drop,meta,(drop<meta?26:14)*dt);
+        }else{
+            if(h>.1f)speed*=Mathf.Lerp(.86f,.55f,h/1.22f);
+            drop=body.isGrounded?-3:Mathf.Max(-16,drop-22*dt);
+        }
+        body.Move((dir*speed+Vector3.up*drop)*dt);
     }
     void Pause(bool state)
     {
@@ -140,8 +168,7 @@ public class Explorador20 : MonoBehaviour
         float dt = Mathf.Min(Time.deltaTime, .05f);
         float speed = Input.GetKey(KeyCode.LeftShift) ? 4.5f : 2.72f;
         Vector3 old = transform.position;
-        drop = body.isGrounded ? -3 : Mathf.Max(-16, drop - 22 * dt);
-        body.Move((transform.TransformDirection(dir.normalized) * speed + Vector3.up * drop) * dt);
+        Andar(transform.TransformDirection(dir.normalized), speed, dt);
         Vector3 d = transform.position - old; d.y = 0;
         cycle=(cycle+d.magnitude)%1.35f;
         sway = Mathf.Lerp(sway, bob && d.sqrMagnitude > 1e-6f ? .018f : 0, dt * 10);
