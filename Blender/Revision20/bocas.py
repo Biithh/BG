@@ -11,7 +11,7 @@ for b in mapa.BOCAS:
     i0,i1=P[:,0].min(),P[:,0].max()+1; j0,j1=P[:,1].min(),P[:,1].max()+1
     lab,_=label(g[i0:i1,j0:j1]); X,Y=np.meshgrid(V.x[i0:i1],V.y[j0:j1],indexing='ij')
     zz=np.array(['']+[z['n'] for z in V.zonas])[V.en(X,Y,np.full(X.shape,1.0))]
-    boca=set(lab[(X>x0)&(X<x1)&(Y>y0)&(Y<y1)&(lab>0)]); mar=set(lab[np.char.startswith(zz,'Mar')&(lab>0)]); sit=set(lab[np.char.endswith(zz,'@'+n)&~np.char.startswith(zz,'Boca')&(lab>0)])
+    boca=set(lab[(X>x0)&(X<x1)&(Y>y0)&(Y<y1)&(lab>0)]); mar=set(lab[np.char.startswith(zz,'Nave')&(lab>0)]); sit=set(lab[np.char.endswith(zz,'@'+n)&~np.char.startswith(zz,'Boca')&(lab>0)])
     if boca&mar&sit: bien+=1
     else: print('CERRADA',n,(x0,y0,x1,y1),'mar',bool(boca&mar),'sitio',bool(boca&sit))
 print('bocas abiertas',bien,'/',len(mapa.BOCAS))

@@ -41,7 +41,8 @@ for z,m,ax,sg,c,ring in V.caras(): cara((m,1000+z,0),ax,c,ring,sg,verts); nc+=1
 print('Caras',nc,'rejilla',V.g.shape)
 from volumen import Volumen
 con=[z['n'] for z in V.zonas if z['rodapie']]
-for lista,mat in ((V.molduras(0,.09,.014,con),'Rodapie'),(V.molduras(.86,.93,.018,[z['n'] for z in V.zonas if z['n'].startswith('Penumbra')]),'Rodapie')):
+FRISO=['Nave_'+n for n in 'a3 a8 a10 e2 e7 e10 n2 n5 n9 m1 m6 w4 w9 w12 w16 w20 w25 w30 w34'.split()]
+for lista,mat in ((V.molduras(0,.09,.014,con),'Rodapie'),(V.molduras(.86,.93,.018,[z['n'] for z in V.zonas if z['n'].startswith('Penumbra') or z['n'] in FRISO]),'Rodapie')):
     R_=Volumen(); R_.zona('x')
     if not lista: continue
     lo=[min(b[i] for b in lista)-1 for i in range(3)]; hi=[max(b[i+3] for b in lista)+1 for i in range(3)]
@@ -181,6 +182,8 @@ sitio('CASA',patio)
 # Detalles escasos en las paredes amarillas
 for r,o,x,s_,l in (('ENTRADA','h',6,20.4,1),('GRANSALA','v',38,36,-1),('MEDIAS','h',66,30,1),('MEDIAS','v',40,87,-1)): sitio(r,lambda:outlet(o,x,s_,l))
 
+exec(compile((AQUI/'muebles.py').read_text(encoding='utf8'),str(AQUI/'muebles.py'),'exec'))
+
 # ------------------------------------------------------------- luminarias
 LIGHTS=[]
 for L in mapa.LUCES:
@@ -261,6 +264,11 @@ VIEWS=mapa.VISTAS
 cols=[[x,y,(a+b)/2,2*r,2*r,b-a] for x,y,a,b,r in mapa.COLUMNAS]; 
 hojas=[(c-1.04,p-1.6,c-.24,p+1.6) if e=='y' else (p-1.6,c-1.04,p+1.6,c-.24) for e,c,p,z,h in mapa.PUERTAS if h]
 prev,ruta=V.alcance(mapa.SPAWN,COLL+cols,caros=hojas); RUTAS=[]; fallos=[]
+_px,_py,_pz=V.x[prev[:,0]],V.y[prev[:,1]],V.z[prev[:,2]]
+for n,s in naves.NAVES.items():     # el destino de cada sala se aparta de los muebles
+    b=s['b']; i=np.flatnonzero((_px>b[0]+.4)&(_px<b[2]-.4)&(_py>b[1]+.4)&(_py<b[3]-.4)&(np.abs(_pz-.05)<.1)); a=(b[2]-b[0])*(b[3]-b[1])
+    if len(i)*.04<.2*a: print('sala casi cerrada',n,round(len(i)*.04),round(a))
+    if len(i): p=mapa.DESTINOS['N_'+n]; k=i[np.argmin(np.hypot(_px[i]-p[0],_py[i]-p[1]))]; mapa.DESTINOS['N_'+n]=(float(_px[k]),float(_py[k]),0)
 for n,p in mapa.DESTINOS.items():
     r=ruta(p)
     if r is None: fallos.append(n)

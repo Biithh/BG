@@ -1,6 +1,6 @@
 # Cartógrafo · Revisión 20 · Plano dibujado a mano. Metros, x al este, y al norte, z arriba.
 # Idea: planta abierta y continua, secciones a varias alturas, vistas de sitios a los que aún no se llega.
-# Cada sitio memorable es una isla suelta (REGIONES); entre ellas solo hay un mar de salas que se parecen (laminas.py).
+# Cada sitio memorable es una isla suelta (REGIONES); entre ellos hay unas setenta salas con forma propia y el mismo papel (naves.py).
 # Las coordenadas de cada sitio son locales: al final se lleva a su lugar del mapa.
 # Una sola materia amarilla. Lo distinto queda detrás de una puerta. Un objeto, o muchos iguales, y mucho vacío.
 from volumen import Volumen
@@ -296,50 +296,20 @@ def region(x,y,x1=None,y1=None):
 def lugar(x,y,z=None,reg=None):
     d=REGIONES[reg or region(x,y)][1]; return (round(x+d[0],4),round(y+d[1],4)) if z is None else (round(x+d[0],4),round(y+d[1],4),z)
 
-# El mar: 11 × 10 láminas de 20 m elegidas una a una. Letra = lámina, cifra = giro (0-3) o reflejo (4-7). Arriba, el norte.
-MAR='''
-A3 F1 C6 H2 B0 J5 D7 E4 I1 K0 G2
-N0 G5 K2 A4 E1 F6 C3 N7 H0 B5 J2
-D4 B7 I3 N1 J6 G0 A2 K5 E3 C1 F4
-H1 E6 A0 F3 C5 D2 H7 B4 J0 N6 I2
-K7 C0 J4 E2 G6 I5 N3 F0 A6 D1 H5
-B2 I7 D0 H4 K1 A5 E7 C2 G3 J1 N4
-F5 N2 E0 B6 D3 C7 J3 I0 H6 A1 K4
-C4 H3 G1 I6 N5 E5 B1 A7 F2 D6 J7
-J1 A5 K3 C2 F7 H0 G4 D5 I4 E2 B3
-E4 D6 B0 G7 A3 N2 K6 H4 C0 I2 F1
-'''
-from laminas import leer
+import sys
 from pathlib import Path
-import json
-_c=Path(__file__).with_name('cortes.json'); CORTES=json.loads(_c.read_text()) if _c.exists() else []
-ALTO=2.7; MURO=.6
+ALTO=2.7; BARANDAS=[]
 _ops=[]; _props={z['n']:z for z in V.zonas}; _luces=LUCES[:]; LUCES[:]=[]
-W=Volumen()
-for j,fila in enumerate(MAR.split('\n')[1:-1][::-1]):
-    for i,t in enumerate(fila.split()):
-        W.aire(f'Mar{i}_{j}',20*i,20*j,0,20*i+20,20*j+20,ALTO)
-        r,d,l=leer(t[0],int(t[1]))
-        for b in r: W.solido(20*i+b[0],20*j+b[1],0,20*i+b[2],20*j+b[3],ALTO)
-        for b in d: W.solido(20*i+b[0],20*j+b[1],2.25,20*i+b[2],20*j+b[3],ALTO)
-        for x,y,on,rot in l: LUCES.append(dict(x=20*i+x,y=20*j+y,z=ALTO,watts=58*BRILLO if on else 58,on=on,rot=rot,frio=False,mar=True))
-# tabiques sueltos que cortan las vistas largas, y bolsas sin entrada que se macizan (cerrado.json lo escribe previa.py)
-for b in CORTES: W.solido(b[0],b[1],0,b[2],b[3],ALTO)
-_f=Path(__file__).with_name('cerrado.json')
-for b in (json.loads(_f.read_text()) if _f.exists() else ()): W.solido(b[0],b[1],0,b[2],b[3],ALTO)
-# borde del mapa y huella maciza de cada sitio
-for b in ((-1,-1,.5,201),(219.5,-1,221,201),(-1,-1,221,.5),(-1,199.5,221,201)): W.solido(b[0],b[1],0,b[2],b[3],ALTO)
+W=Volumen(); W.solido(-2,-2,-5,242,222,10)   # bloque macizo de partida
 _reg=[region(b[0],b[1],b[3],b[4]) for _,b,_ in V.ops]
-for (z,b,m),n in zip(V.ops,_reg):
-    if z:
-        (x0,y0),(x1,y1)=lugar(b[0],b[1],reg=n),lugar(b[3],b[4],reg=n); W.solido(round(x0-MURO,2),round(y0-MURO,2),0,round(x1+MURO,2),round(y1+MURO,2),ALTO)
 def _zona(n,reg):
     k=n+'@'+reg
     if k not in W.id: p=_props[n]; W.zona(k,p['pared'],p['suelo'],p['techo'],p['rodapie'])
     return k
+_bg=[]
 for b in BOCAS:
     n=b[6] or region(b[0],b[1],b[3],b[4]); (x0,y0),(x1,y1)=lugar(b[0],b[1],reg=n),lugar(b[3],b[4],reg=n)
-    W.aire('Boca@'+n,x0,y0,b[2],x1,y1,b[5],True)
+    W.aire('Boca@'+n,x0,y0,b[2],x1,y1,b[5],True); _bg.append((n,x0,y0,x1,y1))
 _cajas={}
 for z in V.zonas:
     for c in z['cajas']: _cajas.setdefault((z['n'],c),0)
@@ -358,20 +328,7 @@ def _astillas():
                 m=s0[i:i+n].all(0)&~s0[i-1]&~s0[i+n]; O=Y if eje==0 else X
                 for j in np.flatnonzero(m): L.append((E[i],O[j],E[i+n],O[j+1],int(G[i-1,j])) if eje==0 else (O[j],E[i],O[j+1],E[i+n],int(G[i-1,j])))
     return L
-import numpy as np
-ASTILLAS=_astillas()
-for a,b,c,d,z in ASTILLAS: W.aire(W.zonas[z-1]['n'],float(a),float(b),0,float(c),float(d),2.2,True)
 V=W; aire,solido=V.aire,V.solido
-# las luces del mar que caen dentro de un sitio o de su muro se descartan
-def _cabe(L):
-    w,d=(.5,1.) if L['rot'] else (1.,.5); x,y=L['x'],L['y']; ok=True
-    for z,b,m in _tapas:
-        if b[0]<x+w/2+.1 and x-w/2-.1<b[3] and b[1]<y+d/2+.1 and y-d/2-.1<b[4]: return False
-    return True
-_tapas=[o for o in V.ops if o[0]==0 and o[1][5]==ALTO]
-LUCES[:]=[L for L in LUCES if _cabe(L)]
-_f=Path(__file__).with_name('refuerzo.json')   # luces.py: rincones que quedaban a oscuras
-for x,y,rot in (json.loads(_f.read_text()) if _f.exists() else ()): LUCES.append(dict(x=x,y=y,z=ALTO,watts=58*BRILLO,on=True,rot=rot,frio=False,mar=True))
 for L in _luces: x,y=lugar(L['x'],L['y']); LUCES.append(dict(L,x=x,y=y,mar=False))
 def _lin(eje,c,p,reg):
     d=REGIONES[reg][1]; return (round(c+d[0],4),[round(v+d[1],4) for v in p]) if eje=='y' else (round(c+d[1],4),[round(v+d[0],4) for v in p])
@@ -387,7 +344,15 @@ _t=lambda e,t:(lambda d:((e[0]+d[0],e[1]+d[1],e[2]),(t[0]+d[0],t[1]+d[1],t[2])))
 VISTAS={k:_t(*v) for k,v in VISTAS.items()}
 SPAWN=lugar(*SPAWN); MIRA=lugar(*MIRA)
 SITIOS=[k for k in DESTINOS]; DESTINOS={k:lugar(*v) for k,v in DESTINOS.items()}
-VISTAS.update(Mar1=((109,113,1.61),(102.1,117,1.35)),Mar2=((22.5,123,1.61),(14.5,123,1.35)),Mar3=((152.5,15.5,1.61),(158.2,21.2,1.35)),Mar4=((71,104.5,1.61),(71,96.5,1.35)),Mar5=((128,171.5,1.61),(134.9,167.5,1.35)),Mar6=((197.5,103.5,1.61),(205.2,101.4,1.35)),Mar7=((98,150,1.61),(90,150,1.35)),Mar8=((56,57.5,1.61),(62.9,61.5,1.35)),Mar9=((33.5,41,1.61),(41.5,41,1.35)))
+# ================================================================ Entre los sitios, salas de verdad (naves.py)
+import naves
+_yo=sys.modules[__name__]; naves.montar(_yo); naves.huecos(_yo); naves.tuneles(_yo,_bg)
+import numpy as np
+ASTILLAS=_astillas()
+for a,b,c,d,z in ASTILLAS: W.aire(W.zonas[z-1]['n'],float(a),float(b),0,float(c),float(d),2.2,True)
+LUCES+=naves.luces(_yo)
+for _n,_s in naves.NAVES.items(): DESTINOS['N_'+_n]=naves.centro(_yo,_s)
+VISTAS.update(naves.VISTAS)
 _l={}
 for L in LUCES:
     k=(round(L['x']),round(L['y']),L['z']); _l[k]=L if k not in _l or L['on'] else _l[k]
