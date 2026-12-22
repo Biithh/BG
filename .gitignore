@@ -77,3 +77,6 @@ Desktop.ini
 
 # Configuración local de Claude
 .claude/settings.local.json
+
+# Copia del nivel con atrezo (>100 MB): se regenera con Blender/Revision15/Atrezo/colocar.py
+/Blender/Revision15/Atrezo/Atrezo15.blend
