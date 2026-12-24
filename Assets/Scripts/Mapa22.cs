@@ -5,7 +5,7 @@ using UnityEngine;
 // que usa el suelo mojado para reflejar los paneles, unas pocas luces para el cuerpo del jugador y el
 // zumbido y los chispazos de las lámparas cercanas. Es lo que hacía Laberinto.cs, sin repetir el mapa.
 [DefaultExecutionOrder(200)]
-public class Mapa22 : MonoBehaviour
+public partial class Mapa22 : MonoBehaviour
 {
     public Vector2 origen;                  // plano -> mundo (x, z)
     public Vector2 lado = new Vector2(220, 200);
@@ -25,7 +25,8 @@ public class Mapa22 : MonoBehaviour
     int[] lampara;
     AudioSource[] zumbidos, chispas;
     int[] lamparaSonido;
-    float proxima, fa = 1, fb = 1, fAnterior = 1;
+    float proxima, fa = 1, fb = 1;
+    AudioClip clac;
     readonly List<int> cercanas = new List<int>();
 
     void Awake()
@@ -73,10 +74,11 @@ public class Mapa22 : MonoBehaviour
         }
         var zumbido = Resources.Load<AudioClip>("Reactancia20");
         var cebador = Resources.Load<AudioClip>("Cebador20");
+        clac = Resources.Load<AudioClip>("ApagadoTubo");
         zumbidos = new AudioSource[NumZumbidos]; chispas = new AudioSource[NumZumbidos]; lamparaSonido = new int[NumZumbidos];
         for (int k = 0; k < NumZumbidos; k++)
         {
-            zumbidos[k] = Fuente(zumbido, true); chispas[k] = Fuente(cebador, false); lamparaSonido[k] = -1;
+            zumbidos[k] = Fuente(zumbido, true); chispas[k] = Fuente(cebador, false); chispas[k].volume = .3f; lamparaSonido[k] = -1;
         }
     }
 
@@ -89,18 +91,10 @@ public class Mapa22 : MonoBehaviour
         return s;
     }
 
-    // Tramos estables con ráfagas de fallos.
-    static float Parpadeo(float t, float semilla)
-    {
-        if (Mathf.PerlinNoise(t * .45f, semilla) < .50f) return .90f + .10f * Mathf.PerlinNoise(t * 9, semilla + 3);
-        float r = Mathf.PerlinNoise(t * 19f, semilla + 7);
-        return r < .40f ? .05f : r < .52f ? .45f : 1f;
-    }
-
     public void Globales(Light linterna)
     {
         float t = Time.time;
-        fa = Parpadeo(t, 1.3f); fb = Parpadeo(t * 1.21f, 17.8f);
+        Apagado(t, out fa, out fb);
         float fija = .975f + .025f * Mathf.PerlinNoise(t * 5, 41);
         Shader.SetGlobalVector("_N0Parpadeo", new Vector4(fija, fa, fb, exposicion));
         Shader.SetGlobalTexture("_M22Tabla", tabla);
@@ -147,6 +141,7 @@ public class Mapa22 : MonoBehaviour
 
     void Animar()
     {
+        SonidoApagado(clac, Time.time);
         for (int k = 0; k < NumLuces; k++)
         {
             int n = lampara[k];
@@ -157,8 +152,6 @@ public class Mapa22 : MonoBehaviour
             luces[k].range = 7.5f;
             luces[k].intensity = lucesObjetos * lamparas[n].w * Factor(n);
         }
-        bool cae = Mathf.Min(fa, fb) < .2f && fAnterior >= .2f;
-        fAnterior = Mathf.Min(fa, fb);
         for (int k = 0; k < NumZumbidos; k++)
         {
             int n = lamparaSonido[k];
@@ -167,10 +160,6 @@ public class Mapa22 : MonoBehaviour
             s.transform.position = Posicion(n); chispas[k].transform.position = Posicion(n);
             s.volume = .16f * Factor(n) * lamparas[n].w * (jugador.EnPausa ? 0 : 1);
             if (!s.isPlaying) { s.time = Random.Range(0, s.clip.length * .9f); s.Play(); }
-            if (cae && grupos[n] > 0 && chispas[k].clip && !jugador.EnPausa && Random.value < .5f)
-            {
-                chispas[k].volume = .25f; chispas[k].pitch = Random.Range(.9f, 1.1f); chispas[k].Play();
-            }
         }
     }
 }

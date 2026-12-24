@@ -106,6 +106,7 @@ public static class Mapa22Montaje
         var raiz = new GameObject("Mapa22");
         var puertas = Puertas(nivel, raiz.transform);
         Mallas(nivel, raiz.transform, puertas);
+        LuminariasMontaje.Poner(raiz.transform);
         Colisiones(nivel, raiz.transform);
         Componente(nivel, raiz);
         Jugador(nivel, raiz);
@@ -319,6 +320,7 @@ public static class Mapa22Montaje
                     if (quedan.Count == 0) { Object.DestroyImmediate(m); continue; }
                     tri = quedan.ToArray();
                 }
+                if (d.tipo == "L") tri = LuminariasMontaje.SinPanel(tri, m.colors, m.uv);
                 m.triangles = tri; m.RecalculateBounds();
                 AssetDatabase.AddObjectToAsset(m, contenedor);
                 var go = new GameObject(d.nombre, typeof(MeshFilter), typeof(MeshRenderer));
