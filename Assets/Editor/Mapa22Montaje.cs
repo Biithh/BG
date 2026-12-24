@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -87,6 +88,7 @@ public static class Mapa22Montaje
     {
         AssetDatabase.Refresh();
         var nivel = Leer();
+        PuertasUltraMontaje.Preparar();
         var escena = EditorSceneManager.OpenScene(ANTIGUA);
         if (!EditorSceneManager.SaveScene(escena, ESCENA)) throw new Exception("No se pudo crear " + ESCENA);
         Lightmapping.lightingDataAsset = null;
@@ -112,28 +114,97 @@ public static class Mapa22Montaje
         AssetDatabase.SaveAssets();
         EditorSceneManager.MarkSceneDirty(escena);
         EditorSceneManager.SaveScene(escena);
-        Debug.Log("MAPA22 montado: " + nivel.mallas.Length + " mallas, " + nivel.colisiones.Length + " cajas, " + puertas.Length + " puertas");
+        Debug.Log("MAPA22 montado: " + nivel.mallas.Length + " mallas, " + nivel.colisiones.Length + " cajas, " + nivel.puertas.Length + " puertas");
     }
 
-    static Transform[] Puertas(Nivel nivel, Transform raiz)
+    // Las puertas son las de Assets/PuertasNivel0/Ultra (hoja con manilla y sonidos, y su cerco).
+    // Las de moho van donde el suelo ya está húmedo; las de nogal, en el resto.
+    const float PuertaHumeda = 30f;
+
+    static List<Transform[]> Puertas(Nivel nivel, Transform raiz)
     {
         var grupo = new GameObject("PuertasMapa").transform; grupo.SetParent(raiz, false);
-        return nivel.puertas.Select((h, k) =>
+        GameObject Prefab(string n) => AssetDatabase.LoadAssetAtPath<GameObject>("Assets/PuertasNivel0/Ultra/" + n + ".prefab")
+            ?? throw new Exception("Falta el prefab " + n);
+        var nogal = Prefab("Puerta_Nogal"); var moho = Prefab("Puerta_Moho");
+        var puestas = new List<Transform[]>();
+        int k = 0;
+        foreach (var h in nivel.puertas)
         {
-            var door = new GameObject("Puerta " + k);
-            door.transform.SetParent(grupo, false);
-            door.transform.rotation = Quaternion.Euler(0, -h.giro, 0);
-            door.transform.position = new Vector3(h.x, h.y, h.z) - door.transform.right * .64f - Vector3.up * 1.073f;
-            var col = door.AddComponent<BoxCollider>(); col.size = new Vector3(1.28f, 2.116f, .065f); col.center = new Vector3(.64f, 1.073f, 0);
-            door.AddComponent<Puerta15>();
-            return door.transform;
-        }).ToArray();
+            bool humeda = nivel.aguas.Any(a => new Vector2(h.x - Mathf.Clamp(h.x, a.x0, a.x1), h.z - Mathf.Clamp(h.z, a.z0, a.z1)).magnitude < PuertaHumeda);
+            var puerta = Object.Instantiate(humeda ? moho : nogal);
+            puerta.transform.SetPositionAndRotation(new Vector3(h.x, h.y - 1.073f, h.z), Quaternion.Euler(0, -h.giro, 0));
+            var hoja = puerta.transform.Find("Hoja"); var marco = puerta.transform.Find("Marco");
+            hoja.name = "Puerta " + k + (humeda ? " moho" : " nogal"); marco.name = hoja.name + " cerco";
+            hoja.SetParent(grupo, true); marco.SetParent(grupo, true);
+            Object.DestroyImmediate(puerta);
+            foreach (var r in hoja.GetComponentsInChildren<MeshRenderer>().Concat(marco.GetComponentsInChildren<MeshRenderer>()))
+            {
+                r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+            }
+            puestas.Add(new[] { hoja, marco });
+            k++;
+        }
+        return puestas;
+    }
+
+    // Puerta cuyo cerco antiguo contiene el triángulo, o -1.
+    static int CercoDelMapa(Nivel nivel, Vector3 a, Vector3 b, Vector3 c) => Array.FindIndex(nivel.puertas, h =>
+    {
+        var giro = Quaternion.Inverse(Quaternion.Euler(0, -h.giro, 0)); var pie = new Vector3(h.x, h.y - 1.073f, h.z);
+        return new[] { a, b, c }.Select(q => giro * (q - pie)).All(q => Mathf.Abs(q.x) < .8f && q.y > -.02f && q.y < 2.3f && Mathf.Abs(q.z) < .16f);
+    });
+
+    // Un punto de la luz horneada que tenían las puertas antiguas.
+    struct Muestra { public Vector3 p, n, luz, color; }
+
+    // Las puertas nuevas heredan, vértice a vértice, la luz que Blender horneó en las antiguas: así
+    // parpadean, se nublan y se alumbran como todo lo demás. Su sombreador es PuertasNivel0/Ultra.
+    static void Iluminar(Transform pieza, List<Muestra> muestras, Object contenedor)
+    {
+        foreach (var filtro in pieza.GetComponentsInChildren<MeshFilter>())
+        {
+            var malla = Object.Instantiate(filtro.sharedMesh); malla.name = pieza.name + " " + filtro.name;
+            var v = malla.vertices; var n = malla.normals;
+            var luz = new Vector3[v.Length]; var color = new Vector3[v.Length];
+            // Los vértices casi iguales comparten cálculo, y los cálculos se reparten entre los núcleos.
+            var hechas = new Dictionary<(Vector3Int, Vector3Int), int>();
+            var clave = new int[v.Length];
+            var puntos = new List<(Vector3 p, Vector3 d)>();
+            for (int i = 0; i < v.Length; i++)
+            {
+                var p = filtro.transform.TransformPoint(v[i]);
+                var d = filtro.transform.TransformDirection(n[i]).normalized;
+                var c = (Vector3Int.RoundToInt(p * 25), Vector3Int.RoundToInt(d * 2));
+                if (!hechas.TryGetValue(c, out clave[i])) { hechas[c] = clave[i] = puntos.Count; puntos.Add((p, d)); }
+            }
+            var lms = new Vector3[puntos.Count]; var cols = new Vector3[puntos.Count];
+            Parallel.For(0, puntos.Count, i =>
+            {
+                var (p, d) = puntos[i];
+                Vector3 l = Vector3.zero, c = Vector3.zero; float total = 0;
+                for (int pasada = 0; pasada < 2 && total <= 0; pasada++)          // la segunda: caras sin equivalente antiguo
+                    foreach (var q in muestras)
+                    {
+                        float cara = pasada == 0 ? Vector3.Dot(q.n, d) : 1;
+                        if (cara < .5f) continue;
+                        float cerca = (q.p - p).sqrMagnitude + .004f, peso = cara / (cerca * cerca);
+                        l += q.luz * peso; c += q.color * peso; total += peso;
+                    }
+                if (total > 0) { lms[i] = l / total; cols[i] = c / total; }
+            });
+            for (int i = 0; i < v.Length; i++) { luz[i] = lms[clave[i]]; color[i] = cols[clave[i]]; }
+            malla.SetUVs(1, luz); malla.SetUVs(2, color);
+            AssetDatabase.AddObjectToAsset(malla, contenedor);
+            filtro.sharedMesh = malla;
+        }
     }
 
     static readonly HashSet<string> Mojables = new HashSet<string> { "Moqueta", "Suelo", "Azulejo", "Gresite", "Parquet", "Acera" };
     static readonly HashSet<string> Paredes = new HashSet<string> { "Papel", "Rayas", "Lunares", "Lino", "Revoco", "Yeso" };
 
-    static void Mallas(Nivel nivel, Transform raiz, Transform[] puertas)
+    static void Mallas(Nivel nivel, Transform raiz, List<Transform[]> puertas)
     {
         var datos = File.ReadAllBytes(DIR + "mapa22.bytes");
         float[] F(ref int desde, int cuantos) { var a = new float[cuantos]; Buffer.BlockCopy(datos, desde, a, 0, cuantos * 4); desde += cuantos * 4; return a; }
@@ -201,7 +272,9 @@ public static class Mapa22Montaje
         }
         var contenedor = ScriptableObject.CreateInstance<Nivel0Contenedor>();
         Guardar(contenedor, "mallas.asset");
-        foreach (var d in nivel.mallas) if (d.tipo != "L") Mat(d);          // fuera del bloque de edición: importan texturas
+        foreach (var d in nivel.mallas) if (d.tipo != "L" && d.tipo != "P") Mat(d);          // fuera del bloque de edición: importan texturas
+        var deHoja = puertas.Select(_ => new List<Muestra>()).ToArray();
+        var deCerco = puertas.Select(_ => new List<Muestra>()).ToArray();
         AssetDatabase.StartAssetEditing();
         try
         {
@@ -212,8 +285,6 @@ public static class Mapa22Montaje
                 var v = new Vector3[d.nv]; var n = new Vector3[d.nv];
                 for (int k = 0; k < d.nv; k++) { v[k] = new Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]); n[k] = new Vector3(nor[k * 3], nor[k * 3 + 1], nor[k * 3 + 2]); }
                 var m = new Mesh { name = d.nombre, indexFormat = d.nv > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                Transform puerta = d.tipo == "P" ? puertas[d.cx] : null;
-                if (puerta) for (int k = 0; k < d.nv; k++) { v[k] = puerta.InverseTransformPoint(v[k]); n[k] = puerta.InverseTransformDirection(n[k]); }
                 m.vertices = v; m.normals = n;
                 Vector2[] Dos(ref int desde) { var a = F(ref desde, d.nv * 2); var r = new Vector2[d.nv]; for (int k = 0; k < d.nv; k++) r[k] = new Vector2(a[k * 2], a[k * 2 + 1]); return r; }
                 Vector3[] Tres(ref int desde) { var a = F(ref desde, d.nv * 3); var r = new Vector3[d.nv]; for (int k = 0; k < d.nv; k++) r[k] = new Vector3(a[k * 3], a[k * 3 + 1], a[k * 3 + 2]); return r; }
@@ -224,18 +295,39 @@ public static class Mapa22Montaje
                     m.colors = c; m.uv = Dos(ref o); m.uv2 = Dos(ref o);
                 }
                 else if (d.tipo == "E") { m.uv = Dos(ref o); m.uv2 = Dos(ref o); }
-                else { m.uv = Dos(ref o); m.SetUVs(1, Tres(ref o)); m.SetUVs(2, Tres(ref o)); }
+                else
+                {
+                    m.uv = Dos(ref o); var lm = Tres(ref o); var co = Tres(ref o);
+                    m.SetUVs(1, lm); m.SetUVs(2, co);
+                    if (d.tipo == "P")                                          // hoja antigua: solo presta su luz
+                    {
+                        for (int k = 0; k < d.nv; k++) deHoja[d.cx].Add(new Muestra { p = v[k], n = n[k], luz = lm[k], color = co[k] });
+                        Object.DestroyImmediate(m); continue;
+                    }
+                }
                 var tri = new int[d.nt]; Buffer.BlockCopy(datos, o, tri, 0, d.nt * 4);
+                if (d.tipo == "V" && (d.mat == "Roble" || d.mat == "Barniz" || d.mat == "Laton"))   // Laton: su umbral
+                {
+                    var quedan = new List<int>();
+                    var lm = new List<Vector3>(); var co = new List<Vector3>(); m.GetUVs(1, lm); m.GetUVs(2, co);
+                    for (int k = 0; k < tri.Length; k += 3)
+                    {
+                        int puerta = CercoDelMapa(nivel, v[tri[k]], v[tri[k + 1]], v[tri[k + 2]]);
+                        if (puerta < 0) { quedan.AddRange(new[] { tri[k], tri[k + 1], tri[k + 2] }); continue; }
+                        for (int j = k; j < k + 3; j++) deCerco[puerta].Add(new Muestra { p = v[tri[j]], n = n[tri[j]], luz = lm[tri[j]], color = co[tri[j]] });
+                    }
+                    if (quedan.Count == 0) { Object.DestroyImmediate(m); continue; }
+                    tri = quedan.ToArray();
+                }
                 m.triangles = tri; m.RecalculateBounds();
                 AssetDatabase.AddObjectToAsset(m, contenedor);
                 var go = new GameObject(d.nombre, typeof(MeshFilter), typeof(MeshRenderer));
-                go.transform.SetParent(puerta ? puerta : Trozo(d.cx, d.cy), false);
+                go.transform.SetParent(Trozo(d.cx, d.cy), false);
                 go.GetComponent<MeshFilter>().sharedMesh = m;
                 var mr = go.GetComponent<MeshRenderer>();
                 mr.shadowCastingMode = ShadowCastingMode.Off; mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 mr.receiveShadows = false;
                 mr.sharedMaterial = d.tipo == "L" ? lampara : Mat(d);
-                if (puerta) continue;
                 var flags = StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic;
                 if (d.tipo == "E")
                 {
@@ -246,6 +338,11 @@ public static class Mapa22Montaje
             }
         }
         finally { AssetDatabase.StopAssetEditing(); }
+        for (int k = 0; k < puertas.Count; k++)
+        {
+            Iluminar(puertas[k][0], deHoja[k], contenedor);
+            Iluminar(puertas[k][1], deCerco[k], contenedor);
+        }
     }
 
     static void Colisiones(Nivel nivel, Transform raiz)

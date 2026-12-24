@@ -80,3 +80,8 @@ Desktop.ini
 
 # Copia del nivel con atrezo (>100 MB): se regenera con Blender/Revision15/Atrezo/colocar.py
 /Blender/Revision15/Atrezo/Atrezo15.blend
+
+# Puertas ultrarrealistas: escena (>100 MB) y texturas intermedias. Se regeneran en este orden con
+# texturas.py, puertas_ultra.py y exportar.py (lo que usa el juego está en Assets/PuertasNivel0/Ultra)
+/Blender/PuertasNivel0/Ultra/PuertasUltra.blend
+/Blender/PuertasNivel0/Ultra/Texturas/

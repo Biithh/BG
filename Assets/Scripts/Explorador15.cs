@@ -9,18 +9,19 @@ public partial class Explorador15 : MonoBehaviour
     Puerta15[] puertas;
     Puerta15 enfocada;
     float fuerza;
+    const float CercaPuerta=1.2f;       // en planta: al alcance de la mano
     Puerta15 MirarPuerta()
     {
         Transform t=eyes.transform;
         if(Physics.Raycast(t.position,t.forward,out var hit,2.52f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)){
             var door=hit.collider.GetComponent<Puerta15>();
-            if(door)return door;
+            if(door&&door.Distancia(t.position)<=CercaPuerta)return door;
         }
         // Al cruzar, permitir cerrar mirando al hueco aunque la hoja quede de canto.
         foreach(var p in puertas){
             if(!p.Abierta)continue;
             var delta=p.Centro+Vector3.up*.39f-t.position;
-            if(delta.sqrMagnitude>4f||Vector3.Dot(delta.normalized,t.forward)<.78f)continue;
+            if(new Vector2(delta.x,delta.z).magnitude>CercaPuerta||Vector3.Dot(delta.normalized,t.forward)<.78f)continue;
             if(!Physics.Raycast(t.position,delta,out var block,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)||block.collider.gameObject==p.gameObject)return p;
         }
         return null;
@@ -366,40 +367,56 @@ public partial class Explorador15 : MonoBehaviour
         bool bajada=transform.position.y<.10f && transform.position.z<31.4f;
         Debug.Log("PRUEBA15 regreso "+bajada+" "+transform.position);
         ok &= arco && subida && bajada;
-        int pasos=0,bloqueos=0;
+        int pasos=0,bloqueos=0,vistasLejos=0,abiertasLejos=0;
         foreach(var p in puertas)foreach(int lado in new[]{1,-1}){
             var n=p.Normal*lado;
-            var punto=p.Centro+n*1.04f;
+            // Desde 1,7 m, con la hoja a la vista, no debe poder abrirse.
+            var punto=p.Centro+n*1.7f;
+            Punto(punto.x,punto.z);
+            eyes.transform.rotation=Quaternion.LookRotation(-n);
+            if(Physics.Raycast(eyes.transform.position,-n,out var frente,2.52f)&&frente.collider.gameObject==p.gameObject){
+                vistasLejos++;
+                if(MirarPuerta()==p)abiertasLejos++;
+            }
+            punto=p.Centro+n*1.04f;
             Punto(punto.x,punto.z);
             eyes.transform.rotation=Quaternion.LookRotation(-n);
             bool visto=MirarPuerta()==p;
             for(int j=0;j<20;j++)body.Move(-n*.05f+Vector3.down*.04f);
             bool frena=Vector3.Dot(transform.position-p.Centro,n)>.25f;
+            var sonidos=p.GetComponent<HerrajesNivel0>();
             p.Accionar(transform.position);
-            for(int j=0;j<45;j++)p.Avanzar(.02f,transform.position);
+            bool suena=sonidos.mecanismo.isPlaying;
+            for(int j=0;j<12;j++)p.Avanzar(.02f,transform.position);
+            suena&=sonidos.giro.isPlaying&&sonidos.giro.clip==sonidos.bisagra;
+            for(int j=0;j<60;j++)p.Avanzar(.02f,transform.position);
             Physics.SyncTransforms();
-            bool giro=!p.EnMovimiento&&Vector3.Dot(p.transform.right,n)<-.98f;
+            bool giro=suena&&!p.EnMovimiento&&Vector3.Dot(p.transform.right,n)<-.98f;
             for(int j=0;j<36;j++)body.Move(-n*.04f+Vector3.down*.04f);
             bool cruza=Vector3.Dot(transform.position-p.Centro,n)<-.83f;
             p.Accionar(transform.position);
-            for(int j=0;j<45;j++)p.Avanzar(.02f,transform.position);
-            // A 1,14 m el jugador aún ocupa el barrido. Asegurar la parada, 
-            // luego alejarse hasta 1,82 m y dejar que se complete el cierre.
-            bool protege=p.EnMovimiento&&!p.Abierta;
-            if(protege)bloqueos++;
-            for(int j=0;j<17;j++){
-                body.Move(-n*.04f+Vector3.down*.04f);
-                p.Avanzar(.02f,transform.position);
-                Physics.SyncTransforms();
-            }
-            for(int j=0;j<45;j++)p.Avanzar(.02f,transform.position);
-            bool cierra=protege&&!p.EnMovimiento&&!p.Abierta&&Vector3.Dot(p.Normal,p.transform.forward)>.999f;
+            for(int j=0;j<60;j++)p.Avanzar(.02f,transform.position);
+            // Junto al hueco el jugador aún ocupa el barrido: la hoja para, se puede volver
+            // a abrir y, sin nadie en medio, cierra del todo.
+            bool protege=p.EnMovimiento&&!p.Abierta&&sonidos.Frenada;
+            bool cierra=protege;
+            if(protege){
+                bloqueos++;
+                p.Accionar(transform.position);
+                cierra=p.Abierta;
+                var lejos=p.Centro-n*50;
+                for(int j=0;j<70;j++)p.Avanzar(.02f,lejos);
+                p.Accionar(lejos);
+                for(int j=0;j<70;j++)p.Avanzar(.02f,lejos);
+            } else for(int j=0;j<10;j++)p.Avanzar(.02f,transform.position);
+            cierra=(cierra||!protege)&&!p.EnMovimiento&&!p.Abierta&&Vector3.Dot(p.Normal,p.transform.forward)>.999f;
             if(visto&&frena&&giro&&cruza&&cierra)pasos++;
             else Debug.LogWarning("PRUEBA15 puerta "+p.name+" lado "+lado+" detectar, frenar, abrir, cruzar y cerrar "+visto+" "+frena+" "+giro+" "+cruza+" "+cierra);
             p.Restablecer();
         }
-        ok &= pasos==puertas.Length*2 && pasos>0;
+        ok &= pasos==puertas.Length*2 && pasos>0 && vistasLejos>0 && abiertasLejos==0;
         Debug.Log("PRUEBA15 puertas "+pasos+"/"+(puertas.Length*2)+" protecciones "+bloqueos);
+        Debug.Log("PRUEBA15 desde lejos abren "+abiertasLejos+"/"+vistasLejos);
         Physics.SyncTransforms();
         var dir=System.IO.Path.Combine(Application.dataPath,"../Prueba");
         System.IO.Directory.CreateDirectory(dir);
