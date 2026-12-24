@@ -92,6 +92,9 @@ public class PruebaMapa22 : MonoBehaviour
         var argumentos = Environment.GetCommandLineArgs();
         if (Array.IndexOf(argumentos, "-sinRecorridos") < 0)
         {
+            // Avanzar con pasos de 1/60 s en las pruebas sin ventana.
+            bool fijo = Array.IndexOf(argumentos, "-pasoFijoMapa") >= 0;
+            if (fijo) Time.captureFramerate = 180;
             Time.timeScale = 3;
             foreach (var ruta in nivel.rutas)
             {
@@ -114,9 +117,19 @@ public class PruebaMapa22 : MonoBehaviour
                     }
                 }
                 Debug.Log($"MAPA22 recorrido {ruta.n}: {largo:0} m, atascos {fallos}, punto más bajo {bajo:0.00}{donde}");
+                if (ruta.n == "CuartoAlto" || ruta.n == "Observatorio")
+                {
+                    float cima = ex.transform.position.y;
+                    bool regreso = fallos == 0 && Mathf.Abs(cima - q[q.Count - 1].y) < .20f;
+                    for (int i = q.Count - 2; i >= 0 && regreso; i--)
+                        yield return Andar(q[i], .45f, ok => regreso = ok);
+                    regreso &= Mathf.Abs(ex.transform.position.y - q[0].y) < .20f;
+                    Debug.Log($"MAPA22 escalera {ruta.n} llegada {cima:0.00} regreso {regreso} final {ex.transform.position}");
+                }
                 foreach (var p in puertas) p.Restablecer();
             }
             Time.timeScale = 1;
+            if (fijo) Time.captureFramerate = 60;
         }
 
         // 2. Piscina honda: caer, flotar y salir nadando por el vado.
@@ -136,6 +149,7 @@ public class PruebaMapa22 : MonoBehaviour
         Mando.Ahora.Add(KeyCode.R); yield return null; Mando.Ahora.Clear(); yield return null;
         Debug.Log($"MAPA22 reinicio: a {Vector3.Distance(ex.transform.position, inicio):0.00} m del punto de salida");
 
+        if (Array.IndexOf(argumentos, "-pasoFijoMapa") >= 0) Time.captureFramerate = 0;
         // 4. Rendimiento y capturas donde se tomaron los renders.
         foreach (var vista in nivel.vistas)
         {

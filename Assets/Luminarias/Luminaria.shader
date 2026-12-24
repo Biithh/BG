@@ -116,7 +116,7 @@ Shader "BG/Luminaria"
                     float3 cat = float3(1, .30, .045) * 2.6 * c * c * lerp(.6, 1.4, Manchas(float2(z * 140, i.os.x * 400)));
                     col = frio + fosforo * dot(resto, sel) + cat * dot(catodo, sel);
                     // el vidrio encendido se salta la tabla de color para que deslumbre
-                    brillo = float3(1.45, 1.32, 1.08) * puntas * (1 - .6 * exp(-d * d)) * limbo * dot(a, sel)
+                    brillo = float3(3.1, 3.15, 2.76) * puntas * (1 - .6 * exp(-d * d)) * limbo * dot(a, sel)
                            * lerp(float3(1, 1, 1), float3(1, .72, .46), max(smoothstep(.45, .545, ay), dot(tenue, sel)));
 
                     // serigrafía, enrollada en el vidrio (en la malla los tubos van estirados en alto para que el mapa no los aplaste)
@@ -158,7 +158,9 @@ Shader "BG/Luminaria"
                     }
                 }
                 col += sinTubos * CALIDO * (.09 + .10 * _Potencia);      // lo que devuelve la sala
-                col = col * EXPOSICION + Linterna(i.ws, n, V, saturate(sinTubos / .35), .4, 0);
+                float zona = AmbienteZona(i.ws);
+                brillo *= zona;
+                col = col * zona * EXPOSICION * float3(1.34, 1.52, 1.59) + Linterna(i.ws, n, V, saturate(sinTubos / .35), .4, 0);
                 return half4(Salida(Niebla(max(Grado(col), brillo) * _N0Parpadeo.w, dist)), 1);
             }
             ENDHLSL

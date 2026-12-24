@@ -50,6 +50,7 @@ Material:
     - _Corte: 0
     - _Cull: 2
     - _DstBlend: 0
+    - _EsTecho: 1
     - _Metal: 0
     - _Mojable: 0
     - _Relieve: 0.83

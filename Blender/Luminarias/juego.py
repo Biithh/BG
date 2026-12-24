@@ -222,8 +222,16 @@ def rotulo():
 
 # ------------------------------------------------------------------ colocar
 def colocar():
-    plano = json.load(open(RAIZ / 'Blender' / 'Mapa22' / 'plano.json'))
+    carpeta = RAIZ / 'Blender' / 'Mapa22'
+    plano = json.load(open(carpeta / 'plano.json'))
     mapa = json.load(open(RAIZ / 'Assets' / 'Mapa' / 'mapa22.json'))
+    if len(plano['lamparas']) != len(mapa['lamparas']):
+        plano = json.loads((carpeta / 'paneles.json').read_text(encoding='utf-8'))
+    # Las posiciones definitivas incluyen los saltos de altura y los paneles desplazados.
+    assert len(plano['lamparas']) == len(mapa['lamparas'])
+    ox, oy = plano['base']['x'] - 36, plano['base']['puerta_y'] + 24
+    for original, final in zip(plano['lamparas'], mapa['lamparas']):
+        original.update(x=final['x'] + ox, y=final['z'] + oy, z=final['y'])
     fuente = (RAIZ / 'Blender' / 'Nivel0Laberinto' / 'escena.py').read_text(encoding='utf-8')
     a = fuente.index('def restos(x, y):')
     codigo = fuente[a:fuente.index('LAMPARA = -1\nfor s in salas', a)]

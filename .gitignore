@@ -85,3 +85,10 @@ Desktop.ini
 # texturas.py, puertas_ultra.py y exportar.py (lo que usa el juego está en Assets/PuertasNivel0/Ultra)
 /Blender/PuertasNivel0/Ultra/PuertasUltra.blend
 /Blender/PuertasNivel0/Ultra/Texturas/
+
+# Escenas grandes que se regeneran con sus scripts (Blender/Mapa22/escena.py y Blender/Verticalidad/salas.py)
+/Blender/Mapa22/Iluminacion22.blend
+/Blender/Mapa22/Alturas22.blend
+/Blender/Mapa22/Vacios22.blend
+/Blender/Mapa22/Habitaciones22.blend
+/Blender/Verticalidad/Salas.blend

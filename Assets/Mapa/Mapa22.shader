@@ -22,6 +22,7 @@ Shader "BG/Mapa22"
         _Vertice ("Luz en los vertices", Float) = 0
         _Corte ("Recorte por alfa", Float) = 0
         _Alfa ("Opacidad", Float) = 1
+        _EsTecho ("Techo de placas", Float) = 0
         [HideInInspector] _SrcBlend ("Src", Float) = 1
         [HideInInspector] _DstBlend ("Dst", Float) = 0
         [HideInInspector] _ZWrite ("ZWrite", Float) = 1
@@ -35,7 +36,7 @@ Shader "BG/Mapa22"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _Tinte, _Emision;
-            float _Tile, _Rugoso, _Metal, _Relieve, _Clase, _Mojable, _Vertice, _Corte, _Alfa;
+            float _Tile, _Rugoso, _Metal, _Relieve, _Clase, _Mojable, _Vertice, _Corte, _Alfa, _EsTecho;
         CBUFFER_END
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         struct Attributes { float4 pos : POSITION; float3 nor : NORMAL; float2 uv0 : TEXCOORD0; float3 uv1 : TEXCOORD1; float3 uv2 : TEXCOORD2; };
@@ -52,6 +53,19 @@ Shader "BG/Mapa22"
         void Recortar(float2 uv)
         {
             if (_Corte > 0) clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv * _Tile).a - _Corte);
+        }
+        // Placas sueltas: r alto del techo, g casilla abierta, b humedad alrededor (HuecosTecho.cs).
+        TEXTURE2D(_M22Huecos);
+        float _M22HayHuecos;
+        float4 Casilla(float3 w, float2 plano)
+        {
+            if (_EsTecho < .5 || _M22HayHuecos < .5) return 0;
+            float4 t = LOAD_TEXTURE2D(_M22Huecos, int2(floor(plano / .5)));
+            return abs(w.y - t.r) < .05 ? t : 0;
+        }
+        void Abrir(float3 w, float2 uv0)        // en las mallas del techo, uv0 son metros sobre el plano
+        {
+            if (Casilla(w, uv0).g > .5) clip(any(abs(frac(uv0 / .5) - .5) > .481) ? 1 : -1);
         }
         ENDHLSL
 
@@ -80,6 +94,14 @@ Shader "BG/Mapa22"
             float4 _M22Plano;           // tamaño del mapa (x, z) y celdas de la rejilla (z, w)
 
             float Contraste(float x) { return saturate((x - .5) * 1.6 + .5); }
+
+            float Grumo(float2 p)       // ruido suave, para los cercos de las goteras
+            {
+                float2 c = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+                #define AZ(q) frac(sin(dot(c + q, float2(127.1, 311.7))) * 43758.5453)
+                return lerp(lerp(AZ(float2(0, 0)), AZ(float2(1, 0)), f.x), lerp(AZ(float2(0, 1)), AZ(float2(1, 1)), f.x), f.y);
+                #undef AZ
+            }
 
             float Ruido(float2 p, int canal)
             {
@@ -152,6 +174,7 @@ Shader "BG/Mapa22"
                 float dist = length(aCamara);
                 float3 V = aCamara / dist;
 
+                Abrir(w, i.uv0);
                 float2 uv = i.uv0 * _Tile;
                 float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
                 if (_Corte > 0) clip(tex.a - _Corte);
@@ -168,7 +191,9 @@ Shader "BG/Mapa22"
                     color = ALineal(SAMPLE_TEXTURE2D(_LuzColor, sampler_LuzColor, i.uv1.xy).rgb);
                 }
                 float cantidad = lm.r * _N0Parpadeo.x + lm.g * _N0Parpadeo.y + lm.b * _N0Parpadeo.z;
-                float3 luz = CALIDO * cantidad + color + float3(.004, .003, .0018);
+                // Cycles ya incluye los rebotes. Sólo los circuitos animados llegan sin cromaticidad.
+                float3 tubos = float3(1, .955, .86);
+                float3 luz = color + tubos * cantidad + float3(.003, .0031, .0033);
 
                 if (_Relieve > 0)
                 {
@@ -183,7 +208,7 @@ Shader "BG/Mapa22"
                     albedo *= lerp(1, SAMPLE_TEXTURE2D(_AO, sampler_AO, uv).r, .6);
                     float m = Contraste(Ruido(p * .03, 3));
                     albedo = lerp(albedo, float3(.20, .15, .07), smoothstep(.62, .80, m) * .55);
-                    albedo *= lerp(.82, 1.08, Contraste(Ruido(p * .11, 0)));
+                    albedo *= float3(.80, .81, .88) * lerp(.88, 1.04, Contraste(Ruido(p * .11, 0)));
                 }
                 else if (clase == 1)                             // papel: suciedad junto al zócalo y manchas grandes
                 {
@@ -191,7 +216,7 @@ Shader "BG/Mapa22"
                     float r1 = Contraste(Ruido(a * .45, 0));
                     float bajo = (1 - smoothstep(0, .55, abs(w.y))) * .55 * r1;
                     albedo = lerp(albedo, float3(.30, .22, .10), bajo);
-                    albedo *= lerp(.84, 1.05, Contraste(Ruido(float2(p.x + p.y * .7, w.y + p.x * .3) * .07, 3)));
+                    albedo *= float3(1.02, .99, 1.09) * lerp(.90, 1.04, Contraste(Ruido(float2(p.x + p.y * .7, w.y + p.x * .3) * .07, 3)));
                 }
 
                 if (_Mojable > .5 && ng.y > .9)                  // cerca de las piscinas
@@ -205,6 +230,15 @@ Shader "BG/Mapa22"
                     n = normalize(lerp(n, float3(0, 1, 0), saturate(charco + mojado * .6)));
                 }
 
+                float humedad = Casilla(w, i.uv0).b;            // goteras junto a las placas sueltas
+                if (humedad > 0)
+                {
+                    float m = Grumo(p * 2.1) * .62 + Grumo(p * 5.3) * .27 + Grumo(p * 14) * .11;
+                    float corte = .76 - .17 * humedad;
+                    float cerco = smoothstep(corte, corte + .018, m), dentro = smoothstep(corte + .025, corte + .09, m);
+                    albedo *= lerp(float3(1, 1, 1), lerp(float3(.58, .45, .27), float3(.82, .72, .52), dentro), cerco * .8);
+                }
+
                 float3 col = albedo * luz * (1 - _Metal * .35);
 
                 // reflejos: suelo empapado y suelos pulidos
@@ -215,11 +249,12 @@ Shader "BG/Mapa22"
                     if (R.y > .03)
                     {
                         float F = .06 + .94 * pow(1 - saturate(dot(n, V)), 4);
-                        col = col * (1 - F * brillo) + Reflejo(p, w.y, R, rugoso, CALIDO * cantidad * .55 + color * .5) * F * brillo;
+                        col = col * (1 - F * brillo) + Reflejo(p, w.y, R, rugoso, tubos * cantidad * .55 + color * .5) * F * brillo;
                     }
                 }
                 if (_Metal > .5) col += albedo * luz * pow(saturate(dot(reflect(-V, n), float3(0, 1, 0))), 4) * .6;
 
+                col *= AmbienteZona(w + ng * .14);
                 col += Linterna(w, n, V, albedo, rugoso, charco);
                 col += _Emision.rgb * (_Vertice > .5 ? max(ALineal(tex.rgb), .35) : 1);
                 return half4(Salida(Niebla(Grado(col) * _N0Parpadeo.w, dist)), tex.a * _Alfa);
@@ -236,7 +271,7 @@ Shader "BG/Mapa22"
             HLSLPROGRAM
             #pragma vertex Vertice
             #pragma fragment Prof
-            half4 Prof(Varyings i) : SV_Target { Recortar(i.uv0); return i.pos.z; }
+            half4 Prof(Varyings i) : SV_Target { Recortar(i.uv0); Abrir(i.ws, i.uv0); return i.pos.z; }
             ENDHLSL
         }
         Pass
@@ -248,7 +283,7 @@ Shader "BG/Mapa22"
             HLSLPROGRAM
             #pragma vertex Vertice
             #pragma fragment Norm
-            half4 Norm(Varyings i) : SV_Target { Recortar(i.uv0); return half4(normalize(i.n), 0); }
+            half4 Norm(Varyings i) : SV_Target { Recortar(i.uv0); Abrir(i.ws, i.uv0); return half4(normalize(i.n), 0); }
             ENDHLSL
         }
     }

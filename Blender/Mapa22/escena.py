@@ -7,7 +7,7 @@ suelo mojado, y renderiza las vistas para aprobarlo.
 Lee Blender/Revision20 (del compañero, sin modificarlo) y plano.json (plano.py). Las lámparas, los
 cristales, los cables y la luz salen del mismo código que el Nivel 0 (Nivel0Laberinto/escena.py).
 """
-import bpy, bmesh, json, math, random, re, sys
+import os, bpy, bmesh, json, math, random, re, sys
 from pathlib import Path
 from mathutils import Matrix, Vector
 
@@ -62,7 +62,29 @@ for o in list(S.collection.objects):
         bpy.data.objects.remove(o)
 
 # ------------------------------------------------------------------ sitio para la base
-V = plano.abrir_base(mapa.V)
+ALTAS = os.environ.get('M22_ALTA') == '1'
+HABITACIONES = os.environ.get('M22_HABITACIONES') == '1'
+VACIO = HABITACIONES or os.environ.get('M22_VACIO') == '1'
+ALTAS = ALTAS or VACIO
+elevadas = set()
+if ALTAS:
+    from alturas import elevar
+    V = mapa.V
+    elevadas = elevar(V, plano, mapa, D)
+    if VACIO:
+        from vacios import abrir, SALAS
+        abrir(V,D,plano,elevadas)
+        SALAS = list(SALAS)
+        if HABITACIONES:
+            import habitaciones
+            habitaciones.construir(V,D,elevadas)
+            SALAS.append(("Vestibulo",*habitaciones.RECORTE))
+    for ob in list(S.collection.objects):
+        m = re.match(r'^(Papel|Techo|Moqueta)_(\d{4})_\d+', ob.name)
+        if m and int(m[2])-1000 in elevadas:
+            bpy.data.objects.remove(ob)
+else:
+    V = plano.abrir_base(mapa.V)
 ZA, CAJA = base_['zona'], base_['caja']
 BLOQUE_B = base_['bloque']
 ESTRUCTURA = {'Papel', 'Moqueta', 'Techo', 'Rodapie'}
@@ -71,6 +93,19 @@ for o in list(S.collection.objects):
     if o.type != 'MESH' or not o.data.materials or o.data.materials[0].name not in ESTRUCTURA or not re.match(r'^[A-Za-z]+_\d{4}_\d+', o.name):
         continue
     pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+    if VACIO and o.name.startswith('Rodapie_'):
+        for _,a,b,c,d,*_ in SALAS:
+            if max(p.x for p in pts)<a or min(p.x for p in pts)>c or max(p.y for p in pts)<b or min(p.y for p in pts)>d:
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            for eje, valor in ((0,a),(0,c),(1,b),(1,d)):
+                normal = Vector((1,0,0)) if eje==0 else Vector((0,1,0))
+                bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],plane_co=normal*valor,plane_no=normal)
+            dentro=[f for f in bm.faces if a<=f.calc_center_median().x<=c and b<=f.calc_center_median().y<=d]
+            bmesh.ops.delete(bm,geom=dentro,context='FACES')
+            bm.to_mesh(o.data)
+            bm.free()
     if max(p.x for p in pts) <= ZA[0] or min(p.x for p in pts) >= ZA[2] or max(p.y for p in pts) <= ZA[1] or min(p.y for p in pts) >= ZA[3]:
         continue
     bm = bmesh.new()
@@ -135,6 +170,10 @@ for zona, mat, eje, signo, c, ring in V.caras():
     lo[eje] = hi[eje] = c
     lo[u], hi[u] = min(p[0] for p in ring), max(p[0] for p in ring)
     lo[v], hi[v] = min(p[1] for p in ring), max(p[1] for p in ring)
+    if zona in elevadas:
+        for l,h in restar(lo,hi,eje):
+            rectangulo(mat, eje, signo, l, h)
+        continue
     for k in (0, 1):
         if k != eje:
             lo[k], hi[k] = max(lo[k], ZA[k]), min(hi[k], ZA[k + 2])
@@ -146,6 +185,11 @@ for zona, mat, eje, signo, c, ring in V.caras():
 con_rodapie = [z['n'] for z in V.zonas if z['rodapie']]
 for x0, y0, z0, x1, y1, z1 in V.molduras(0, .09, .014, con_rodapie):
     a, b = [max(x0, ZA[0]), max(y0, ZA[1]), z0], [min(x1, ZA[2]), min(y1, ZA[3]), z1]
+    if VACIO:
+        for _,x,y,X,Y,*_ in SALAS:
+            if min(x1,X)>max(x0,x) and min(y1,Y)>max(y0,y):
+                a,b=[max(x0,x),max(y0,y),z0],[min(x1,X),min(y1,Y),z1]
+                break
     if b[0] - a[0] < .001 or b[1] - a[1] < .001 or plano.dentro((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, CAJA):
         continue
     for eje in range(3):
@@ -257,6 +301,9 @@ for o in D['objetos']:
             mueble('telefono', x + math.cos(a) * (d - .12), y + math.sin(a) * (d - .12), a + math.pi / 2, 1.05)
     else:
         mueble({'silla': 'silla', 'cama': 'cama', 'maleta': 'maleta', 'papelera': 'papelera', 'cartel': 'cartel', 'ruedas': 'ruedas', 'escalera': 'escalera'}[t], x, y, g)
+
+if HABITACIONES:
+    mueble("cama",37.9,83.8,.19,5.44)
 
 # ------------------------------------------------------------------ agua
 agua_m, nt, p = nuevo('AguaVista')
@@ -391,13 +438,38 @@ def altura(x, y, z):
     return min(max(z - plano.suelo_bajo(x, y, z - .2), 2.0), 6.0)
 
 
-del_nivel0('luces = []', "if QUE == 'exportar':", [('(z / 2.7) ** 1.1', '(altura(x, y, z) / 2.7) ** 1.1')])
+from fotometria import panel
+import os
+
+luces = []
+def iluminar(ojo, mira):
+    if luces:
+        return
+    for l in D['lamparas']:
+        estado = l['estado']
+        potencia = dict(encendida=1., parcial=.75, parpadea=.6, apagada=0., rota=.22 if l.get('chispa') else 0.)[estado]
+        if not potencia:
+            continue
+        x,y,z = l['x'],l['y'],l['z']
+        a = bpy.data.lights.new('Fluorescente', 'AREA')
+        panel(a, x, y, altura(x,y,z), potencia, l['estrecha'], l['sala'] == 1)
+        o = bpy.data.objects.new('Panel ' + estado, a)
+        COL.objects.link(o)
+        o.location = (x,y,z - (.5 if estado == 'rota' else .122))
+        o.visible_camera = o.visible_glossy = False
+        luces.append(o)
 
 if QUE == 'exportar':
     exec(compile((AQUI / 'exportar.py').read_text(encoding='utf-8'), 'exportar.py', 'exec'))
     sys.exit(0)
 
-(AQUI / 'Vistas').mkdir(exist_ok=True)
+dest = Path(os.environ.get('M22_VISTAS') or AQUI / 'Vistas')
+dest.mkdir(parents=True, exist_ok=True)
+S.cycles.diffuse_bounces = 6
+if ALTAS:
+    S.render.use_simplify = True
+    if '1024' in S.cycles.bl_rna.properties['texture_limit_render'].enum_items.keys():
+        S.cycles.texture_limit_render = '1024'
 nombres = list(D['vistas']) if QUE == 'todas' else [] if QUE == 'ninguna' else QUE.split(',')
 for nombre in nombres:
     v = D['vistas'][nombre]
@@ -406,7 +478,9 @@ for nombre in nombres:
     camara.location = ojo
     camara.rotation_euler = (mira - ojo).to_track_quat('-Z', 'Y').to_euler()
     cam.angle_y = math.radians(69)
-    S.render.filepath = str(AQUI / 'Vistas' / f'{nombre}.png')
+    S.render.filepath = str(dest / f'{nombre}.png')
+    if nombre == nombres[0] and os.environ.get('M22_VISTAS'):
+        bpy.ops.wm.save_as_mainfile(filepath=str(AQUI / ('Habitaciones22.blend' if HABITACIONES else 'Vacios22.blend' if VACIO else 'Alturas22.blend' if ALTAS else 'Iluminacion22.blend')), copy=True, compress=True)
     bpy.ops.render.render(write_still=True)
     print('VISTA', nombre, 'luces', len(luces), flush=True)
 print('FIN objetos', len(S.collection.all_objects), 'lámparas encendidas', len(ENCENDIDAS))

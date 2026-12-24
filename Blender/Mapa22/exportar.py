@@ -21,6 +21,8 @@ def marca(t):
 
 DESTINO = Path(os.environ.get('M22_DESTINO') or RAIZ / 'Assets' / 'Mapa')     # M22_DESTINO: hornear aparte
 (DESTINO / 'Texturas').mkdir(parents=True, exist_ok=True)
+if HABITACIONES:
+    (DESTINO / 'paneles.json').write_text(json.dumps(dict(base=D['base'],lamparas=D['lamparas'])),encoding='utf-8')
 LADO = ANCHO if ANCHO >= 1024 else 4096
 NATLAS = 4
 CH = 20.0                                                   # trozos para que Unity descarte lo que no se ve
@@ -555,13 +557,8 @@ for k, (x, y, z, pot, grupo, estado) in enumerate(LAMP):
         continue
     l = D['lamparas'][k]
     a = bpy.data.lights.new('p', 'AREA')
-    a.shape = 'RECTANGLE'
-    ancho = .55 if l['estrecha'] else 1.1
-    a.size, a.size_y = ancho, 1.1
-    if l['estrecha'] and l['sala'] == 1:
-        a.size, a.size_y = 1.1, ancho
-    a.color = CALIDO if grupo == 0 else CANAL[grupo]
-    a.energy = 112 * dict(encendida=1., parcial=.75, parpadea=.6, rota=.22)[estado] * (altura(x, y, z) / 2.7) ** 1.1
+    from fotometria import panel
+    panel(a, x, y, altura(x,y,z), pot, l['estrecha'], l['sala'] == 1, CANAL[grupo] if grupo else None)
     o = bpy.data.objects.new('luz', a)
     COL.objects.link(o)
     o.location = (x, y, (z - .5) if estado == 'rota' else z - .122)
@@ -572,8 +569,8 @@ fondo.inputs['Color'].default_value = (0, 0, 0, 1)
 S.cycles.samples = MUESTRAS
 S.cycles.use_adaptive_sampling = False
 S.cycles.use_denoising = False
-S.cycles.max_bounces = 5
-S.cycles.diffuse_bounces = 4
+S.cycles.max_bounces = 8
+S.cycles.diffuse_bounces = 6
 S.cycles.sample_clamp_indirect = 6
 S.cycles.sample_clamp_direct = 0
 marca(f'escena de horneado: {len(nuestras)} lámparas, {len(suyas)} luces suyas, {len(ME.vertices)} vértices')
@@ -734,7 +731,7 @@ def pasada(fija):
 
 
 pasada(False)
-S.cycles.samples = max(48, MUESTRAS // 2)
+S.cycles.samples = max(32, MUESTRAS // 2)
 V_LUZ = hornear('Luz')
 pasada(True)
 S.cycles.samples = MUESTRAS

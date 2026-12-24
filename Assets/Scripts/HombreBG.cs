@@ -361,6 +361,7 @@ public sealed partial class HombreBG : MonoBehaviour
         ojos.enabled=!ver;tercera.enabled=ver;
         if(!ver)return ojos;
         var centro=transform.TransformPoint(detalle?pos[17]+Vector3.up*.047f:new Vector3(0,altura*.55f,altura<.66f?-.38f:0));
+        if(!detalle)centro.y+=Alisado;   // la vista no da el tirón de cada peldaño
         var v=transform.TransformDirection(detalle?new Vector3(.27f,.045f,.8f):new Vector3(.64f,.25f,2.48f));
         if(equipo.Obstaculo(centro,.11f,v.normalized,out var h,v.magnitude))v=v.normalized*Mathf.Max(.23f,h.distance-.07f);
         tercera.transform.SetPositionAndRotation(centro+v,Quaternion.LookRotation(-v));

@@ -4,6 +4,7 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider))]
 public sealed class Puerta15 : MonoBehaviour
 {
+    public float sentido;               // 0: se abre alejándose de quien la abre; ±90: siempre hacia ese lado
     Quaternion cerrada;
     HerrajesNivel0 herrajes;
     float tiempo;
@@ -25,7 +26,7 @@ public sealed class Puerta15 : MonoBehaviour
         // Frenada por el cuerpo sí se puede invertir: si no, en un cuarto estrecho te encierra.
         if (herrajes && EnMovimiento && !herrajes.Frenada) return;
         inicio=angulo;
-        objetivo=Abierta ? 0f : (Vector3.Dot(usuario-Centro,Normal)>0 ? 90 : -90);
+        objetivo=Abierta ? 0f : sentido!=0 ? sentido : (Vector3.Dot(usuario-Centro,Normal)>0 ? 90 : -90);
         avance=0;tiempo=0;
         if (herrajes) herrajes.Iniciar(Abierta);
     }

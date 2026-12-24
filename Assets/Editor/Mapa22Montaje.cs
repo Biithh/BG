@@ -83,6 +83,57 @@ public static class Mapa22Montaje
         AssetDatabase.CreateAsset(o, ruta);
     }
 
+    // Rehacer sólo los grupos generados del mapa en la escena jugable actual.
+    public static void MontarAlturas()
+    {
+        AssetDatabase.Refresh();
+        var nivel = Leer();
+        var escena = EditorSceneManager.OpenScene(ESCENA);
+        var raiz = escena.GetRootGameObjects().Single(g => g.name == "Mapa22");
+        var mapa = raiz.GetComponent<Mapa22>();
+        if (nivel.lamparas.Length == 0) throw new Exception("Mapa sin luminarias");
+        var grupos = new[] { "PuertasMapa", "ColisionMapa", "Agua" };
+        foreach (var t in raiz.transform.Cast<Transform>().Where(t => grupos.Contains(t.name) || t.name.StartsWith("Trozo_")).ToArray())
+            Object.DestroyImmediate(t.gameObject);
+        var puertas = Puertas(nivel, raiz.transform);
+        Mallas(nivel, raiz.transform, puertas);
+        LuminariasMontaje.Poner(raiz.transform);
+        Colisiones(nivel, raiz.transform);
+        mapa.lamparas = nivel.lamparas.Select(l => new Vector4(l.x, l.y, l.z, l.p)).ToArray();
+        mapa.grupos = nivel.lamparas.Select(l => l.g).ToArray();
+        mapa.medidas = nivel.lamparas.Select(l => new Vector2(l.mx, l.mz)).ToArray();
+        EditorUtility.SetDirty(mapa);
+        Physics.SyncTransforms();
+        int altas = 0, errores = 0;
+        var paneles = raiz.transform.Find("Luminarias");
+        if (paneles.childCount != nivel.lamparas.Length) throw new Exception("Faltan paneles");
+        for (int i = 0; i < nivel.lamparas.Length; i++)
+        {
+            var l = nivel.lamparas[i];
+            if (l.y < 3.9f) continue;
+            altas++;
+            var p = new Vector3(l.x, l.y, l.z);
+            var panel = paneles.Find("Luminaria " + i);
+            if (!panel || Vector3.Distance(panel.position,p) > .85f ||
+                !Physics.Raycast(p - Vector3.up * .25f, Vector3.up, out var hit, .33f) ||
+                Mathf.Abs(hit.point.y - l.y) > .01f)
+            {
+                Debug.LogWarning($"Techo sin verificar {i} en {p}");
+                errores++;
+            }
+        }
+        Debug.Log($"ALTURAS techos {altas}, errores {errores}, puertas {puertas.Count}");
+        if (altas == 0 || errores > 0) throw new Exception("Revisar techos y paneles");
+        PlacasMontaje.Poner(raiz.transform);
+        VerticalidadMontaje.Poner(raiz.transform);
+        Aguas(nivel, raiz);
+        Oclusion();
+        AssetDatabase.SaveAssets();
+        EditorSceneManager.MarkSceneDirty(escena);
+        if (!EditorSceneManager.SaveScene(escena)) throw new Exception("No se pudo guardar el mapa");
+        Debug.Log("ALTURAS guardadas");
+    }
+
     [MenuItem("Cartografo/Mapa 22/Montar")]
     public static void Montar()
     {
@@ -110,6 +161,8 @@ public static class Mapa22Montaje
         Colisiones(nivel, raiz.transform);
         Componente(nivel, raiz);
         Jugador(nivel, raiz);
+        PlacasMontaje.Poner(raiz.transform);
+        VerticalidadMontaje.Poner(raiz.transform);
         Aguas(nivel, raiz);
         Oclusion();
         AssetDatabase.SaveAssets();
@@ -162,11 +215,70 @@ public static class Mapa22Montaje
 
     // Las puertas nuevas heredan, vértice a vértice, la luz que Blender horneó en las antiguas: así
     // parpadean, se nublan y se alumbran como todo lo demás. Su sombreador es PuertasNivel0/Ultra.
+    // Actualiza únicamente los canales de luz. Conserva los identificadores de mallas y escena.
+    public static void ActualizarLuz()
+    {
+        EditorSceneManager.OpenScene(ESCENA);
+        var nivel = Leer();
+        var datos = File.ReadAllBytes(DIR + "mapa22.bytes");
+        var mallas = AssetDatabase.LoadAllAssetsAtPath(DIR + "Generado/mallas.asset")
+            .OfType<Mesh>().Where(m => m.name.StartsWith("V_")).ToDictionary(m => m.name);
+        var hojas = nivel.puertas.Select(_ => new List<Muestra>()).ToArray();
+        var cercos = nivel.puertas.Select(_ => new List<Muestra>()).ToArray();
+        int total = 0;
+        foreach (var d in nivel.mallas.Where(d => d.tipo == "V" || d.tipo == "P"))
+        {
+            int o = d.desde;
+            Vector3[] Leer3()
+            {
+                var a = new float[d.nv * 3];
+                Buffer.BlockCopy(datos, o, a, 0, a.Length * 4);
+                o += a.Length * 4;
+                var r = new Vector3[d.nv];
+                for (int k = 0; k < r.Length; k++) r[k] = new Vector3(a[k*3], a[k*3+1], a[k*3+2]);
+                return r;
+            }
+            var v = Leer3(); var n = Leer3(); o += 8 * d.nv;
+            var lm = Leer3(); var co = Leer3();
+            Muestra Punto(int k) => new Muestra { p=v[k], n=n[k], luz=lm[k], color=co[k] };
+            if (d.tipo == "P")
+            {
+                for (int i = 0; i < d.nv; i++) hojas[d.cx].Add(Punto(i));
+                continue;
+            }
+            if (d.mat == "Roble" || d.mat == "Barniz" || d.mat == "Laton")
+            {
+                var t = new int[d.nt]; Buffer.BlockCopy(datos, o, t, 0, 4*d.nt);
+                for (int i=0; i<t.Length; i+=3)
+                {
+                    int id = CercoDelMapa(nivel,v[t[i]],v[t[i+1]],v[t[i+2]]);
+                    if (id >= 0) for (int j=i; j<i+3; j++) cercos[id].Add(Punto(t[j]));
+                }
+            }
+            if (!mallas.TryGetValue(d.nombre, out var m)) continue;
+            if (!v.SequenceEqual(m.vertices)) throw new Exception("Geometría distinta en " + d.nombre);
+            m.SetUVs(1,lm); m.SetUVs(2,co); EditorUtility.SetDirty(m);
+            total++;
+        }
+        if (total == 0 || total != mallas.Count) throw new Exception("Mallas incompletas " + total);
+        var grupo = GameObject.Find("Mapa22/PuertasMapa").transform;
+        for (int k=0; k<hojas.Length; k++)
+        {
+            var hoja = grupo.Find($"Puerta {k} nogal") ?? grupo.Find($"Puerta {k} moho");
+            if (hojas[k].Count == 0 || cercos[k].Count == 0) throw new Exception("Faltan muestras " + k);
+            Iluminar(hoja, hojas[k], null);
+            Iluminar(grupo.Find(hoja.name + " cerco"), cercos[k], null);
+        }
+        AssetDatabase.SaveAssets();
+        Debug.Log($"LUZ ACTUALIZADA {total} mallas y {hojas.Length} puertas");
+    }
+
     static void Iluminar(Transform pieza, List<Muestra> muestras, Object contenedor)
     {
         foreach (var filtro in pieza.GetComponentsInChildren<MeshFilter>())
         {
-            var malla = Object.Instantiate(filtro.sharedMesh); malla.name = pieza.name + " " + filtro.name;
+            var malla = contenedor ? Object.Instantiate(filtro.sharedMesh) : filtro.sharedMesh;
+            if (contenedor) malla.name = pieza.name + " " + filtro.name;
             var v = malla.vertices; var n = malla.normals;
             var luz = new Vector3[v.Length]; var color = new Vector3[v.Length];
             // Los vértices casi iguales comparten cálculo, y los cálculos se reparten entre los núcleos.
@@ -197,6 +309,7 @@ public static class Mapa22Montaje
             });
             for (int i = 0; i < v.Length; i++) { luz[i] = lms[clave[i]]; color[i] = cols[clave[i]]; }
             malla.SetUVs(1, luz); malla.SetUVs(2, color);
+            if (!contenedor) { EditorUtility.SetDirty(malla); continue; }
             AssetDatabase.AddObjectToAsset(malla, contenedor);
             filtro.sharedMesh = malla;
         }
@@ -250,6 +363,7 @@ public static class Mapa22Montaje
             m.SetFloat("_Metal", r.metal);
             m.SetFloat("_Clase", d.mat == "Moqueta" ? 0 : Paredes.Contains(d.mat) ? 1 : 2);
             m.SetFloat("_Mojable", Mojables.Contains(d.mat) ? 1 : 0);
+            m.SetFloat("_EsTecho", d.mat == "Techo" ? 1 : 0);
             if (d.tipo == "E") { m.SetTexture("_Luz", luz[d.atlas]); m.SetTexture("_LuzColor", color[d.atlas]); }
             else m.SetFloat("_Vertice", 1);
             if (!string.IsNullOrEmpty(r.cutout)) { m.SetFloat("_Corte", .5f); m.SetFloat("_Cull", 0); }

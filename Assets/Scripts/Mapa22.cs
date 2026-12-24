@@ -29,8 +29,17 @@ public partial class Mapa22 : MonoBehaviour
     AudioClip clac;
     readonly List<int> cercanas = new List<int>();
 
+    Texture2D ambiente;
+    float[] luzLocal;
+
     void Awake()
     {
+        ambiente = new Texture2D(880, 800, TextureFormat.RGBA32, false, true)
+            { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+        ambiente.LoadRawTextureData(Resources.Load<TextAsset>("Ambiente22").bytes);
+        ambiente.Apply(false, false);
+        Shader.SetGlobalTexture("_M22Ambiente", ambiente);
+        luzLocal = new float[lamparas.Length];
         int nx = Mathf.CeilToInt(lado.x / 2), ny = Mathf.CeilToInt(lado.y / 2);
         var a = new Color[nx * ny]; var b = new Color[nx * ny];
         for (int k = 0; k < lamparas.Length; k++)
@@ -38,6 +47,8 @@ public partial class Mapa22 : MonoBehaviour
             var l = lamparas[k];
             if (l.w <= 0) continue;
             float x = l.x - origen.x, z = l.z - origen.y;
+            var ambientePanel = ambiente.GetPixelBilinear(x / lado.x, z / lado.y);
+            luzLocal[k] = Mathf.Max(.045f, l.y > 5.2f ? ambientePanel.g : ambientePanel.r);
             int i = Mathf.Clamp(Mathf.FloorToInt(x / 2), 0, nx - 1), j = Mathf.Clamp(Mathf.FloorToInt(z / 2), 0, ny - 1);
             int c = j * nx + i;
             if (a[c].r >= l.w) continue;
@@ -150,7 +161,7 @@ public partial class Mapa22 : MonoBehaviour
             var p = Posicion(n); p.y -= .35f;
             luces[k].transform.position = p;
             luces[k].range = 7.5f;
-            luces[k].intensity = lucesObjetos * lamparas[n].w * Factor(n);
+            luces[k].intensity = lucesObjetos * lamparas[n].w * Factor(n) * luzLocal[n];
         }
         for (int k = 0; k < NumZumbidos; k++)
         {

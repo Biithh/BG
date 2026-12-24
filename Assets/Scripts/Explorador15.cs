@@ -485,6 +485,8 @@ public partial class Explorador15 : MonoBehaviour
             postura==1?HombreBG.ZancadaAgachado*.5f:.62f;
         largo=Mathf.Lerp(largo,Escaleras.Vuelta*(corriendo?1:.5f),escaleras.Peso);
         float siguiente=cycle+(atras?-metros:metros)/(2*largo);
+        // En las escaleras los brazos, el cabeceo y los pasos suenan al compás de los peldaños.
+        if(!atras)siguiente+=(Mathf.Repeat(escaleras.Fase-siguiente+.5f,1)-.5f)*escaleras.Peso;
         if(Mathf.FloorToInt(2*siguiente)!=Mathf.FloorToInt(2*cycle)) NumeroPaso++;
         cycle=Mathf.Repeat(siguiente,1);
     }
@@ -547,7 +549,7 @@ public partial class Explorador15 : MonoBehaviour
         mostrar=Mathf.MoveTowards(mostrar,(estamina<.999f||corre)?1:0,dt*(estamina<.999f||corre?4:.8f));
         Vector3 old = transform.position;
         // En las escaleras se va al ritmo de los peldaños.
-        if(!enAire)speed=Mathf.Lerp(speed,Mathf.Min(speed,corre?1.9f:escaleras.Sube?.95f:1.15f),escaleras.Peso);
+        if(!enAire)speed=Mathf.Lerp(speed,Mathf.Min(speed,corre?1.6f:escaleras.Sube?.72f:.82f),escaleras.Peso);
         AvanzarSalto(dt,mueve?speed:0);
         // En el aire se conserva el impulso del despegue.
         if(enAire)speed=Mathf.Max(speed,velocidadSalto);
@@ -557,6 +559,7 @@ public partial class Explorador15 : MonoBehaviour
         TrasMover();
         Vector3 d = transform.position - old; d.y = 0;
         var rumboLocal=transform.InverseTransformDirection(d);
+        escaleras.Avanzar(transform,d,cycle,postura==0&&!enAire&&Hundido()<.3f,corre,equipo.hombre.Retro,dt);
         AvanzarCiclo(d.magnitude,postura<2&&rumboLocal.z<-.3f*rumboLocal.magnitude);
         sway = Mathf.Lerp(sway, bob && d.sqrMagnitude > 1e-6f ? (postura==2?.008f:.018f) : 0, dt * 10);
         // Bajar o subir los ojos de forma suave al cambiar de postura.
@@ -566,11 +569,10 @@ public partial class Explorador15 : MonoBehaviour
         p.y = Mathf.MoveTowards(p.y + old.y - transform.position.y, ojos + sway * Mathf.Sin(cycle * 4*Mathf.PI-.65f), dt * 1.9f);
         p.y = Mathf.Clamp(p.y, ojos - .19f, ojos + .15f);
         eyes.transform.localPosition = p;
-        escaleras.Avanzar(transform,d,cycle,postura==0&&!enAire&&Hundido()<.3f,dt);
         if(escaleras.Peso>0){
             // Los ojos suben con la cadera, sin el tirón de cada peldaño, y cabecean al empujar.
             var ojo=eyes.transform.localPosition;
-            float empuje=bob&&d.sqrMagnitude>1e-6f?.022f*Mathf.Sin(cycle*4*Mathf.PI-.9f):0;
+            float empuje=bob&&d.sqrMagnitude>1e-6f?.014f*Mathf.Sin(cycle*4*Mathf.PI-.9f):0;
             ojo.y=Mathf.Lerp(ojo.y,ojos+escaleras.Cuerpo-transform.position.y+empuje,escaleras.Peso);
             eyes.transform.localPosition=ojo;
         }

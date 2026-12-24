@@ -131,7 +131,8 @@ def limpiar_mundo(mapas, caras, lado, aviso=lambda t: None):
     """mapas: un array (alto, ancho, 3) por atlas, con la fila 0 en v = 0; se modifican.
     caras: (esquinas 4x3, atlas, x, y, ancho, alto) en texeles de un atlas de 'lado' x 'lado'; las
     esquinas 0, 1 y 3 dicen hacia dónde crecen x e y en el trozo."""
-    filtro = Filtro()
+    segunda = os.environ.get("M22_FILTRAR") == "1"
+    filtro = None if segunda else Filtro()
     E = np.array([c[0] for c in caras], np.float64)
     e1, e2 = E[:, 1] - E[:, 0], E[:, 3] - E[:, 0]
     l1, l2 = np.linalg.norm(e1, axis=1), np.linalg.norm(e2, axis=1)
@@ -185,7 +186,15 @@ def limpiar_mundo(mapas, caras, lado, aviso=lambda t: None):
                 hay[J, I] = True
             if not hay.any() or planas.max() <= 0:
                 continue
-            limpio = penumbra(filtro(rellenar(planas, hay)), hay)
+            if segunda:
+                # Reconstrucción de irradiancia a 20 texeles/m. No difuminar a través de paredes.
+                suma, peso = planas, hay.astype(np.float32)
+                for radio in (3, 3, 2):
+                    suma = caja(caja(suma, radio, 0), radio, 1)
+                    peso = caja(caja(peso, radio, 0), radio, 1)
+                limpio = suma / np.maximum(peso[...,None], 1)
+            else:
+                limpio = penumbra(filtro(rellenar(planas, hay)), hay)
             for k in lista:                                  # devolver cada trozo, con 1 texel de margen
                 _, atlas, x, y, w, h = caras[k]
                 m = juego[atlas]
@@ -230,6 +239,7 @@ def main():
     nivel = json.loads((origen / 'mapa22.json').read_text(encoding='utf-8'))
     blob = bytearray((origen / 'mapa22.bytes').read_bytes())
     for m in nivel['mallas']:
+        if os.environ.get('M22_FILTRAR') == '1': break
         if m['tipo'] not in ('V', 'P'):
             continue
         nv, o = m['nv'], m['desde']

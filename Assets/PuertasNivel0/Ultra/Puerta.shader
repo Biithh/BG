@@ -154,6 +154,7 @@ Shader "BG/Puerta"
                 // El moho es aterciopelado y devuelve algo de luz aun siendo oscuro; se reconoce por su verde.
                 float vello = (1 - metal) * smoothstep(.82, .98, pintado.g / max(pintado.r, .004)) * (1 - barniz * .5);
                 col += vello * (albedo * .6 + float3(.012, .014, .010)) * luz;
+                col *= AmbienteZona(w + ng * .14);
                 col += Linterna(w, n, V, difuso, lerp(rugoso, rugosoBarniz, barniz), 0);
                 col += Linterna(w, n, V, F0 * metal * 1.5, rugoso, 0);
                 return half4(Salida(Niebla(Grado(col) * _N0Parpadeo.w, dist)), 1);

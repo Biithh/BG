@@ -16,7 +16,7 @@ public class VideoMapa : MonoBehaviour
         public string nombre;
         public float x, y, z, rumbo, cabeceo = 5;
         public int n = 60;
-        public bool quieto, correr, linterna, medir;
+        public bool quieto, correr, linterna, medir, atras;
         public int parar = 100000;       // cuadro en el que se suelta la tecla de andar
         public int vista;                 // 0 ojos, 1 de lado desde la derecha, -1 desde la izquierda
         public float distancia = 2.6f, altura = .95f;
@@ -87,7 +87,7 @@ public class VideoMapa : MonoBehaviour
         if (t.vista != 0)
         {
             cam = fuera;
-            var centro = ex.transform.position + Vector3.up * t.altura;
+            var centro = ex.transform.position + Vector3.up * (t.altura + ex.GetComponent<Equipo15>().hombre.Alisado);
             var v = ex.transform.right * (t.distancia * t.vista);
             cam.transform.SetPositionAndRotation(centro + v, Quaternion.LookRotation(-v));
             cam.fieldOfView = 44;
@@ -118,6 +118,17 @@ public class VideoMapa : MonoBehaviour
             texto += $" | tobillo {Sobre(tobillo):0} punta {Sobre(punta):0}";
         }
         Debug.Log(texto);
+        // Trayectorias en el mundo (avance y altura, en metros) para ver tirones en cuerpo y pies.
+        var cad = System.FormattableString.Invariant($"VIDEO cad {tomas[toma].nombre} {cuadro} capsula {ex.transform.position.x:0.000} {ex.transform.position.y:0.000}");
+        var mira = ojos.transform.position;
+        cad += System.FormattableString.Invariant($" ojos {mira.x:0.000} {mira.y:0.000}");
+        foreach (var (n, i) in new[] { ("cadera", 0), ("cabeza", 17), ("rodI", 2), ("tobI", 3), ("rodD", 6), ("tobD", 7) })
+        {
+            var q = ex.transform.TransformPoint(h.Punto(i));
+            cad += System.FormattableString.Invariant($" {n} {q.x:0.000} {q.y:0.000}");
+        }
+        float Estirada(int m) => Vector3.Distance(h.Punto(m), h.Punto(m + 2)) / (Vector3.Distance(h.Punto(m), h.Punto(m + 1)) + Vector3.Distance(h.Punto(m + 1), h.Punto(m + 2)));
+        Debug.Log(cad + System.FormattableString.Invariant($" extI {Estirada(1):0.000} extD {Estirada(5):0.000}"));
     }
 
     // Va antes que el jugador: primero se guarda el cuadro que quedó montado y luego se pulsan las teclas.
@@ -139,7 +150,7 @@ public class VideoMapa : MonoBehaviour
         if (t.vista != 0) Mando.Abajo.Add(KeyCode.V);
         if (t.linterna && cuadro == -44) Mando.Ahora.Add(KeyCode.F);
         if (t.quieto || cuadro < -12 || cuadro >= t.parar) return;
-        Mando.Abajo.Add(KeyCode.W);
+        Mando.Abajo.Add(t.atras ? KeyCode.S : KeyCode.W);
         if (t.correr) Mando.Abajo.Add(KeyCode.LeftShift);
     }
 

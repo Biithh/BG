@@ -47,6 +47,7 @@ Shader "BG/Mapa22Lampara"
                         float F = pow(1 - saturate(dot(n, V)), 3);
                         col = col * .35 + CALIDO * (.06 + F * .9) * i.uv1.x;
                     }
+                    col *= AmbienteZona(i.ws);
                     col += Linterna(i.ws, n, V, i.color.rgb, i.uv1.y > .5 ? .05 : .6, i.uv1.y);
                 }
                 if (i.uv0.x <= 0) col = Grado(col);
