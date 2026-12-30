@@ -1,6 +1,7 @@
 # Cartógrafo en Unreal 5.7
 
-Traslado del juego de Unity (`../BG`) a Unreal. El proyecto de Unity no se modifica.
+Desde el 30/12/2026 esta es la única versión en la que se trabaja. Nació como traslado del juego de Unity,
+que queda descartado; lo que se dice abajo de traer la escena desde Unity es solo historia.
 
 ## Jugar
 
@@ -115,3 +116,26 @@ Las zonas nuevas usan la luminaria de cuatro tubos de Mapa22. El generador
 reemplaza las entradas vacio de Content/Datos/luminarias.json sin duplicarlas.
 El campo fallo controla los cinco parpadeos locales de los tubos y su luz rectangular.
 Los descansillos conservan luz estable.
+
+## Arreglos de diciembre (30/12/2026)
+
+Van encima del mapa ya montado. Orden para rehacerlos:
+
+1. `python Herramientas/preparar_arreglos.py`: recorta mallas (puente a la mitad, hueco del cristal de la base,
+   escaparate de la tienda), quita objetos en noclip y cambia `juego.json`. Escribe `Fuente/ue/arreglos.*`.
+2. `blender -b --factory-startup -P Herramientas/modelar_arreglos.py`: laboratorio, científicos, aparcamiento,
+   puertas cerradas y cielo. Escribe `Fuente/ue/nuevas.*`. Con `-- --ver` deja imágenes en `Saved/vistas_modelos`.
+3. `UnrealEditor.exe <proyecto> -ExecutePythonScript=Herramientas/arreglos.py`: lo mete todo en el mapa y
+   vuelve a montar El Pozo y Entrada al vacío (`escaleras_vacio.py`, `vacio_infinito.py`). Con la variable
+   `ARREGLOS=nuevas` o `ARREGLOS=pozo` solo repite esa parte. No sirve como commandlet: la importación se cae.
+   Al cerrarse puede fallar python311.dll; si `Saved/arreglos.ok` pone `ok`, el mapa ya estaba guardado.
+
+`Infinito.cpp` lleva la escalera sin fin, la repetición de Entrada al vacío y el límite de visión de El Pozo
+(`M_LimiteVista`). `Cientificos.cpp` gira las cabezas hacia el jugador.
+
+## Si no compila
+
+- Una ruta con acentos (`Cartógrafo`) rompe el compilador. Crear una unidad temporal y usar
+  `U:\Cartografo\Cartografo.uproject`: `subst U: "C:\ruta\de\Cartógrafo"`. Se pierde al reiniciar.
+- Si falta el SDK de .NET Framework, lo correcto es instalarlo desde Visual Studio Installer. En el PC de Axel se
+  evita con `UE_SDKS_ROOT` apuntando a `Intermediate/sdk`, que contiene un `mscoree.h` de relleno.

@@ -14,6 +14,7 @@ struct FEscaleras
     bool Apoyado[2] = { false, false };
 
     void Reiniciar(float altura);
+    void Desplazar(const U::V3& d);             // mover con el jugador lo que está en el mundo
     void Avanzar(const UWorld* mundo, const U::T& jugador, U::V3 movimiento, float ciclo, bool permitido, bool corre, float retro, float dt);
 
 private:

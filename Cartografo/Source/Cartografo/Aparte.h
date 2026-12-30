@@ -1,5 +1,5 @@
 // Lo que está aparte del mapa: Verticalidad (Las Fosas, El Atrio y Almacenes Lucero: pasos, fundido,
-// vista al otro lado, caída a los pozos) y la escalera sin fin.
+// vista al otro lado y caída a los pozos).
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
@@ -54,9 +54,6 @@ private:
     float tCaida = 0, tMuerto = 0, rapidez = 0, fondo = -64;
     U::V3 empuje;
     U::Q miradaInicial, miradaLocal;
-    // la escalera sin fin
-    bool hayInfinita = false;
-    U::V3 infinita;
 
     void Alumbrar(const U::V3& p);
     bool Delante(const AExplorador& yo, const FPasoSala& paso) const;
@@ -64,5 +61,4 @@ private:
     void ActualizarPaso(AExplorador& yo, int i);
     void Caer(AExplorador& yo, float hasta);
     void Cayendose(AExplorador& yo, float dt);
-    void MontarInfinita();
 };

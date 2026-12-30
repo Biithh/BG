@@ -20,6 +20,7 @@ class FMisiones;
 class FTablero;
 class APantalla;
 class AAparte;
+class AInfinito;
 struct FPuerta;
 
 UCLASS()
@@ -67,6 +68,7 @@ public:
 
     // ------------------------------------------------ control
     void Trasladar(const U::V3& pies, const U::Q& giro);      // recolocar sin caídas ni tirones
+    void Desplazar(const U::V3& d);                            // llevar todo a otro sitio igual, sin perder el paso
     void Renacer();                                            // como R: vuelve a la entrada
     void Cabecear(float grados) { tilt = grados; ojoRot = U::Q::Euler(tilt, 0, 0); }
     // Con esto puesto, otro (la tableta, una prueba) lleva la cámara o los mandos.
@@ -74,6 +76,7 @@ public:
     bool mandosQuietos = false;
     bool suspendido = false;                                   // cayendo a un pozo: no se mueve solo
     TWeakObjectPtr<AAparte> aparte;
+    TWeakObjectPtr<AInfinito> infinito;
     void Pausa(bool estado);
     void Caer(float& velocidad, float dt);
     void Saltar();

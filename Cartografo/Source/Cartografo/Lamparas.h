@@ -34,9 +34,10 @@ private:
         int grupo = 0;
         float nominal = 0, espera = 0, fase = 0;
         URectLightComponent* luz = nullptr;
+        bool vista = true;
     };
     TArray<FLampara> lamparas;
-    TArray<int> conGrupo, cercanas, intermitentes;
+    TArray<int> conGrupo, cercanas, intermitentes, profundas;
     FRandomStream azarLuces{142799};
     UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> tubos;
     UPROPERTY() TArray<TObjectPtr<UAudioComponent>> zumbidos;
@@ -46,5 +47,6 @@ private:
     bool dabaLuz[2][4] = { { true, true, true, true }, { true, true, true, true } };
     U::V3 salaCentro, salaMedio;
 
+    void Apartar(const U::V3& ojo);
     void Elegir(const U::V3& ojo);
 };

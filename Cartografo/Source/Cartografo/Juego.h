@@ -51,6 +51,7 @@ public:
 
 private:
     TMap<int32, TObjectPtr<AActor>> porId;
+    UPROPERTY() TObjectPtr<class AExponentialHeightFog> niebla;
     UPROPERTY() TMap<FString, TObjectPtr<USoundWave>> clips;
     UPROPERTY() TMap<FString, TObjectPtr<USoundAttenuation>> atenuaciones;
     USoundAttenuation* Atenuacion(float minimo, float maximo);

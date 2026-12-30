@@ -1,5 +1,7 @@
 #include "Fisica.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "PhysicsEngine/BodyInstance.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
 
@@ -133,7 +135,12 @@ void FControlador::Despenetrar()
         {
             UPrimitiveComponent* c = o.GetComponent();
             FMTDResult m;
-            if (c && c->ComputePenetration(m, FCollisionShape::MakeCapsule(r * 100, medio * 100), U::A(centro), FQuat::Identity) && m.Distance > 0)
+            const FCollisionShape capsula = FCollisionShape::MakeCapsule(r * 100, medio * 100);
+            // En las mallas repetidas cada instancia tiene su propio cuerpo.
+            const FBodyInstance* cuerpo = Cast<UInstancedStaticMeshComponent>(c) ? c->GetBodyInstance(NAME_None, true, o.ItemIndex) : nullptr;
+            const bool toca = cuerpo ? cuerpo->OverlapTest(U::A(centro), FQuat::Identity, capsula, &m)
+                                     : c && c->ComputePenetration(m, capsula, U::A(centro), FQuat::Identity);
+            if (toca && m.Distance > 0)
             {
                 position += U::De(m.Direction * m.Distance);
                 centro = position + U::V3(0, height * .5f, 0);

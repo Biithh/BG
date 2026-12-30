@@ -1,3 +1,12 @@
+# Estado actual (30 de diciembre de 2026): manda sobre todo lo que sigue
+
+Axel descartó la versión de Unity. Solo se trabaja en `Cartografo/`, un proyecto de **Unreal Engine 5.7** hecho por
+su amigo. Leer `Cartografo/LEEME.md` para compilar, probar y empaquetar. Lo de abajo que habla de Unity, de rutas y de
+versiones es historia; siguen valiendo la idea del juego y las preferencias de diseño. Blender se usa para modelar.
+No subir al repositorio público la música suelta, los vídeos personales ni modelos sin licencia de redistribución.
+
+---
+
 ## Flujo de modelado acordado con Axel
 
 Primero se crean y se revisan los modelos en Blender. Comprobar escala, uniones, materiales, iluminación y movimiento. Buscar un acabado fotorrealista y mostrar a Axel renders generales y de detalle para que pueda aprobarlos o pedir cambios. Solo después de su aprobación se pasan esos modelos a Unity. No sustituir los modelos por geometría provisional creada en Unity. Tras la integración, comprobar la cámara del jugador, las colisiones y el rendimiento y diferenciar las capturas del motor de los renders de Blender.

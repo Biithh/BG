@@ -65,6 +65,13 @@ void FEscaleras::Reiniciar(float altura)
     Cuerpo = Cadera = altura;
 }
 
+void FEscaleras::Desplazar(const V3& d)
+{
+    Cuerpo += d.y;
+    Cadera += d.y;
+    for (int i = 0; i < 2; i++) { Pie[i] += d; desde[i] += d; hasta[i] += d; }
+}
+
 void FEscaleras::Avanzar(const UWorld* mundo, const U::T& jugador, V3 movimiento, float ciclo, bool permitido, bool corre, float retro, float dt)
 {
     w = mundo;

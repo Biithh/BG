@@ -4,10 +4,13 @@
 #include "Pantalla.h"
 #include "Lamparas.h"
 #include "Aparte.h"
+#include "Infinito.h"
+#include "Cientificos.h"
 #include "SonidoNivel0.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
 #include "EngineUtils.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
@@ -66,7 +69,7 @@ void AJuego::Preparar()
         if (p->Preparar(this, c, herrajes)) puertas.Add(MoveTemp(p));
     }
     // La niebla del mapa: apenas un tinte oscuro a partir de 45 m.
-    if (AExponentialHeightFog* niebla = GetWorld()->SpawnActor<AExponentialHeightFog>())
+    if ((niebla = GetWorld()->SpawnActor<AExponentialHeightFog>()))
     {
         UExponentialHeightFogComponent* f = niebla->GetComponent();
         f->SetFogDensity(.09f);
@@ -77,6 +80,8 @@ void AJuego::Preparar()
     GetWorld()->SpawnActor<ALamparas>();
     GetWorld()->SpawnActor<ASonidoNivel0>();
     GetWorld()->SpawnActor<AAparte>();
+    GetWorld()->SpawnActor<AInfinito>();
+    GetWorld()->SpawnActor<ACientificos>();
     UE_LOG(LogTemp, Display, TEXT("CARTOGRAFO actores %d puertas %d"), porId.Num(), puertas.Num());
 }
 
@@ -85,7 +90,10 @@ float AJuego::LimiteCaida() const { return limiteCaida; }
 void AJuego::Tick(float dt)
 {
     Super::Tick(dt);
-
+    // Desde la tienda se ve la calle hasta muy lejos: ahí la niebla oscura del Nivel 0 sobra.
+    if (niebla)
+        if (APlayerCameraManager* camara = UGameplayStatics::GetPlayerCameraManager(this, 0))
+            niebla->GetComponent()->SetVisibility(camara->GetCameraLocation().Y > -15000);
 }
 
 TArray<TSharedPtr<FJsonObject>> AJuego::Componentes(const FString& tipo) const

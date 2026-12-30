@@ -158,7 +158,7 @@ void ALamparas::BeginPlay()
             datos.Add(l.base[i]);
             rinde += k * (e == 0 ? .25f : e == 1 ? .05f : 0.f);
         }
-        if (Lumenes * rinde >= 40 || (l.grupo > 0 && rinde > 0))
+        if (J::N(o, TEXT("luz"), 1) > 0 && (Lumenes * rinde >= 40 || (l.grupo > 0 && rinde > 0)))
         {
             URectLightComponent* r = NewObject<URectLightComponent>(this);
             r->SetMobility(EComponentMobility::Movable);
@@ -175,7 +175,12 @@ void ALamparas::BeginPlay()
             r->SourceWidth = 112;
             r->SourceHeight = 112;
             r->BarnDoorAngle = 88;
-            r->LightColor = FLinearColor(1.f, .85f, .57f).ToFColor(true);
+            const TArray<TSharedPtr<FJsonValue>>* tono = nullptr;
+            FLinearColor color(1.f, .85f, .57f);
+            if (o->TryGetArrayField(TEXT("color"), tono) && tono->Num() == 3)
+                color = FLinearColor((*tono)[0]->AsNumber(), (*tono)[1]->AsNumber(), (*tono)[2]->AsNumber());
+            r->LightColor = color.ToFColor(true);
+            if (o->HasField(TEXT("vacio"))) profundas.Add(lamparas.Num());
             r->SetupAttachment(RootComponent);
             r->SetWorldLocationAndRotation(p - FVector(0, 0, 9), FRotator(-90, giro.Rotator().Yaw, 0));
             r->RegisterComponent();
@@ -200,6 +205,19 @@ void ALamparas::BeginPlay()
         chispas.Add(c);
     }
     UE_LOG(LogTemp, Display, TEXT("Lamparas: %d, tubos %d, con grupo %d"), lamparas.Num(), tTubos.Num(), conGrupo.Num());
+}
+
+// Las luces del Pozo a más distancia que el límite de visión no se calculan: no se ven.
+void ALamparas::Apartar(const V3& ojo)
+{
+    for (int n : profundas)
+    {
+        FLampara& l = lamparas[n];
+        const bool ver = FMath::Abs(l.p.y - ojo.y) < 31 && FMath::Abs(l.p.x - ojo.x) < 110 && FMath::Abs(l.p.z - ojo.z) < 110;
+        if (ver == l.vista) continue;
+        l.vista = ver;
+        l.luz->SetVisibility(ver);
+    }
 }
 
 void ALamparas::Elegir(const V3& ojo)
@@ -289,7 +307,7 @@ void ALamparas::Tick(float dt)
             if (FMath::Abs(l.luz->Intensity - lumenes) > 1) l.luz->SetIntensity(lumenes);
         }
     }
-    if (yo && reloj >= proxima) { proxima = reloj + .25f; Elegir(yo->OjosMundo()); }
+    if (yo && reloj >= proxima) { proxima = reloj + .25f; Elegir(yo->OjosMundo()); Apartar(yo->OjosMundo()); }
     int canal[2] = { -1, -1 };
     for (int k = 0; k < zumbidos.Num(); k++)
     {

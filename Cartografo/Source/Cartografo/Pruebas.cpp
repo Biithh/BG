@@ -12,6 +12,9 @@
 #include "RHI.h"
 #include "DynamicRHI.h"
 #include "Aparte.h"
+#include "Infinito.h"
+#include "Cientificos.h"
+#include "EngineUtils.h"
 #include "Lamparas.h"
 #include "EngineUtils.h"
 #include "Misiones.h"
@@ -420,16 +423,16 @@ void AExplorador::Prueba(float dt)
                     FControlador c;
                     c.mundo = GetWorld();
                     c.propio = this;
-                    c.position = V3(18.f * lado, .05f, 224);
+                    c.position = V3(25.f * lado, .05f, 224);
                     bool libre = true;
                     for (int sentido : {1, -1})
                     {
-                        for (int i = 0; i < 810; ++i)
+                        for (int i = 0; i < 600; ++i)
                         {
                             c.Move(V3(2.f * lado * sentido, -3, 0) * (1.f / 60), 1.f / 60);
                             libre &= FMath::Abs(c.position.y) < .1f;
                         }
-                        libre &= c.isGrounded && FMath::Abs(c.position.x - lado * (sentido == 1 ? 45.f : 18.f)) < .15f;
+                        libre &= c.isGrounded && FMath::Abs(c.position.x - lado * (sentido == 1 ? 45.f : 25.f)) < .15f;
                     }
                     Apunta(libre, lado == 1 ? TEXT("camino al Pozo y vuelta") : TEXT("camino a columnas y vuelta"));
                 }
@@ -522,11 +525,10 @@ void AExplorador::Prueba(float dt)
                 const V3 pie = descansillo->pie;
                 const float yaw = descansillo->rumbo;
                 const V3 eje = J::V(juego->Componentes(TEXT("EscaleraInfinita"))[0], TEXT("p"));
-                for (int k : { 0, 1, 2, 3, -2, -3, 4, -4 })
+                for (int k : { 0, 1, 2, 3, -2, -3, 4, -4, 40, 41, -40, -41 })
                 {
                     const V3 sitio = eje + Q::Euler(0, -90.f * k, 0) * (pie - eje) + V3::up() * (k * 1.6f);
-                    const float alto = sitio.y - eje.y;
-                    const V3 queda = sitio - V3::up() * (alto > 6.3f ? 6.4f : alto < -6.3f ? -6.4f : 0.f);
+                    const V3 queda = sitio;      // ya no se salta a otro piso: son las copias las que acompañan
                     Hacer([Ir, sitio, yaw, k]() { Ir(sitio, yaw - 90.f * k, 25); });
                     Esperar(.8f);
                     Hacer([this, Apunta, k, queda]()
@@ -535,8 +537,61 @@ void AExplorador::Prueba(float dt)
                         Apunta(d.magnitude() < .25f && body.isGrounded,
                                FString::Printf(TEXT("escalera sin fin, tramo %+d: a %.2f m de donde debe, suelo %d"), k, d.magnitude(), body.isGrounded ? 1 : 0));
                     });
-                    if (k == 2) Foto(TEXT("escalera"), .5f);
+                    if (k == 2 || k == 40) Foto(FString::Printf(TEXT("escalera_%d"), k), .5f);
                 }
+            }
+            // La Entrada al vacío se repite: se puede estar en la misma repisa muchos pisos más arriba o más abajo.
+            for (int k : { 0, 1, 5, -1, -2 })
+            {
+                TSharedRef<V3> sitio = MakeShared<V3>();
+                Hacer([this, Ir, sitio, k]() { *sitio = V3(0, k * infinito->Periodo(), 206); Ir(*sitio, 0, 0); });
+                Esperar(.8f);
+                Hacer([this, Apunta, sitio, k]()
+                {
+                    const float d = (body.position - *sitio).magnitude();
+                    Apunta(d < .25f && body.isGrounded, FString::Printf(TEXT("vacío, repetición %+d: a %.2f m, suelo %d"), k, d, body.isGrounded ? 1 : 0));
+                });
+                if (k == 5) Foto(TEXT("vacio_arriba"), 6);
+            }
+            // Tirarse al vacío: se cae sin fin y se despierta en la entrada.
+            TSharedRef<int> antesVacio = MakeShared<int>(0);
+            Hacer([this, antesVacio, Ir]()
+            {
+                *antesVacio = infinito->Despertares;
+                Ir(V3(14.0f, 3, 229.0f), 0, 20);
+            });
+            Foto(TEXT("cayendo_vacio"), 1.5f);
+            e->pasos.Add([this, antesVacio](float time, float) { return time >= 25 || infinito->Despertares > *antesVacio; });
+            Esperar(4);
+            Hacer([this, Apunta, antesVacio]()
+            {
+                const float d = (body.position - V3(0, 0, 202)).magnitude();
+                Apunta(infinito->Despertares == *antesVacio + 1 && d < 1 && body.isGrounded, FString::Printf(TEXT("caída al vacío: %d despertares, a %.2f m de la entrada"), infinito->Despertares - *antesVacio, d));
+            });
+            // Tirarse al Pozo desde arriba: se llega al fondo y se sigue de pie.
+            Hacer([Ir]() { Ir(V3(70, 22, 236), 180, 40); });
+            Foto(TEXT("pozo_cayendo"), 2);
+            e->pasos.Add([this](float time, float) { return time >= 14 || (time > .5f && body.isGrounded); });
+            Foto(TEXT("pozo_impacto"), .15f);
+            Esperar(2);
+            Hacer([this, Apunta]() { Apunta(body.isGrounded && FMath::Abs(body.position.y + 92) < .3f, FString::Printf(TEXT("caída al Pozo: acaba a %.2f m"), body.position.y)); });
+            Foto(TEXT("pozo_fondo"), .5f);
+            // Las puertas de la tienda no se abren.
+            Hacer([Ir]() { Ir(V3(-220, 0, 22), 180, 0); });
+            Foto(TEXT("tienda_puerta"), 2);
+            Mantener(2.5f, { EKeys::W });
+            Hacer([this, Apunta]() { Apunta(body.position.z > 19.9f && body.position.z < 20.8f, FString::Printf(TEXT("puerta de la tienda cerrada: se para en z %.2f"), body.position.z)); });
+            // Los científicos siguen al jugador con la cabeza.
+            for (float x : { 33.f, 38.f })
+            {
+                Hacer([Ir, x]() { Ir(V3(x, 0, -37.5f), 180, 0); });
+                Foto(FString::Printf(TEXT("cientificos_%.0f"), x), 5);
+                Hacer([this, Apunta, x]()
+                {
+                    int hay = 0, miran = 0;
+                    for (TActorIterator<ACientificos> it(GetWorld()); it; ++it) { hay = it->Hay(); miran = it->Miran; }
+                    Apunta(hay == 3 && miran == 3, FString::Printf(TEXT("científicos desde x %.0f: miran %d de %d"), x, miran, hay));
+                });
             }
         }
         else if (que == TEXT("interfaz"))
@@ -583,8 +638,8 @@ void AExplorador::Prueba(float dt)
         else if (que == TEXT("fps"))
         {
             // Sin -benchmark: el tiempo de cada fotograma en unos cuantos sitios variados.
-            const TCHAR* Sitios[] = { TEXT("Donde empiezas"), TEXT("Los sofás"), TEXT("La gran sala"), TEXT("Piscinas"), TEXT("La fachada"),
-                                      TEXT("Electrónica"), TEXT("Vista del atrio"), TEXT("En el centro"), TEXT("Frente al puente"), TEXT("El coche") };
+            const TCHAR* Sitios[] = { TEXT("Donde empiezas"), TEXT("Los sofás"), TEXT("La gran sala"), TEXT("Piscinas"), TEXT("El aparcamiento, desde dentro"),
+                                      TEXT("Electrónica"), TEXT("Vista del atrio"), TEXT("En el centro"), TEXT("Frente al puente"), TEXT("Los científicos"), TEXT("El Pozo"), TEXT("Entrada al vacio"), TEXT("Primer descansillo") };
             const TArray<FLugar> todos = Lugares(juego);
             Esperar(4);
             for (const TCHAR* q : Sitios)

@@ -7,6 +7,7 @@
 #include "Misiones.h"
 #include "Tablero.h"
 #include "Aparte.h"
+#include "Infinito.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/AudioComponent.h"
@@ -274,6 +275,13 @@ void AExplorador::Trasladar(const V3& pies, const Q& giro)
     escaleras.Reiniciar(pies.y);
 }
 
+void AExplorador::Desplazar(const V3& d)
+{
+    body.position += d;
+    ultimaPos += d;
+    escaleras.Desplazar(d);
+}
+
 void AExplorador::Renacer()
 {
     CancelarTrepar();
@@ -464,6 +472,7 @@ void AExplorador::Despues(float dt)
 void AExplorador::Dibujar(APantalla& g)
 {
     if (juego->prueba && juego->QuePrueba != TEXT("interfaz")) return;   // esa prueba fotografía el panel
+    if (infinito.IsValid()) infinito->Dibujar(g);
     if (aparte.IsValid()) aparte->Dibujar(g);
     if (suspendido) return;                                    // muriendo no hay atajos
     panel->Dibujar(*this, g);

@@ -1,13 +1,13 @@
 #include "Aparte.h"
 #include "Juego.h"
 #include "Explorador.h"
+#include "Infinito.h"
 #include "Equipo.h"
 #include "Pantalla.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -19,7 +19,7 @@ using U::Q;
 
 namespace
 {
-    constexpr float Fundido = .2f, InicioVista = .52f, FinVista = .34f, AlturaVuelta = 6.4f;
+    constexpr float Fundido = .2f, InicioVista = .52f, FinVista = .34f;
     bool Contiene(const V3& centro, const V3& tam, const V3& p)
     {
         return FMath::Abs(p.x - centro.x) <= tam.x / 2 && FMath::Abs(p.y - centro.y) <= tam.y / 2 && FMath::Abs(p.z - centro.z) <= tam.z / 2;
@@ -89,60 +89,6 @@ void AAparte::BeginPlay()
         zumbidos.Add(z);
     }
     viento = juego->Fuente(this, TEXT("VientoCaida"), .01f, true);
-    MontarInfinita();
-}
-
-// Los tramos de más de la escalera sin fin: la misma pieza girada en cada piso.
-void AAparte::MontarInfinita()
-{
-    AJuego* juego = AJuego::De(this);
-    TArray<TSharedPtr<FJsonObject>> datos = juego->Componentes(TEXT("EscaleraInfinita"));
-    if (datos.Num() == 0) return;
-    AActor* tramo = juego->Por(J::Ref(J::O(datos[0], TEXT("campos")), TEXT("tramo")));
-    if (!tramo) { UE_LOG(LogTemp, Error, TEXT("CARTOGRAFO sin tramo de la escalera sin fin")); return; }
-    hayInfinita = true;
-    infinita = J::V(datos[0], TEXT("p"));
-    TArray<AActor*> piezas;
-    piezas.Add(tramo);
-    for (int i = 0; i < piezas.Num(); i++)
-    {
-        TArray<AActor*> hijos;
-        piezas[i]->GetAttachedActors(hijos);
-        piezas.Append(hijos);
-    }
-    const FTransform base = tramo->GetActorTransform();
-    int copias = 0;
-    for (int k = -32; k <= 32; k++)
-    {
-        if (k == 0 || k == -1) continue;
-        const FTransform destinoTramo(U::A(Q::Euler(0, -90.f * k, 0)), U::A(infinita + V3::up() * (k * 1.6f)));
-        for (AActor* a : piezas)
-        {
-            AStaticMeshActor* origen = Cast<AStaticMeshActor>(a);
-            if (!origen || !origen->GetStaticMeshComponent()->GetStaticMesh()) continue;
-            UStaticMeshComponent* s = origen->GetStaticMeshComponent();
-            const bool sinColision = FMath::Abs(k) > 7;
-            if (sinColision && (!s->IsVisible() || s->bHiddenInGame || origen->IsHidden())) continue;
-            const FTransform donde = origen->GetActorTransform().GetRelativeTransform(base) * destinoTramo;
-            AStaticMeshActor* n = GetWorld()->SpawnActor<AStaticMeshActor>();
-            UStaticMeshComponent* c = n->GetStaticMeshComponent();
-            c->SetMobility(EComponentMobility::Movable);
-            c->SetStaticMesh(s->GetStaticMesh());
-            for (int m = 0; m < s->GetNumMaterials(); m++) c->SetMaterial(m, s->GetMaterial(m));
-            c->SetCollisionObjectType(s->GetCollisionObjectType());
-            c->SetCollisionResponseToChannels(s->GetCollisionResponseToChannels());
-            c->SetCollisionEnabled(sinColision ? ECollisionEnabled::NoCollision : s->GetCollisionEnabled());
-            c->SetVisibility(s->IsVisible());
-            c->SetHiddenInGame(s->bHiddenInGame);
-            c->SetCastShadow(s->CastShadow);
-            c->ComponentTags = s->ComponentTags;
-            n->Tags = origen->Tags;
-            n->SetActorHiddenInGame(origen->IsHidden());
-            n->SetActorTransform(donde);
-            copias++;
-        }
-    }
-    UE_LOG(LogTemp, Display, TEXT("CARTOGRAFO escalera sin fin: %d piezas, %d copias"), piezas.Num(), copias);
 }
 
 void AAparte::Alumbrar(const V3& p)
@@ -334,25 +280,12 @@ void AAparte::Tick(float dt)
     if (candidato >= 0) ActualizarPaso(*yo, candidato);
     p = anterior = yo->body.position;
 
-    // Los pozos bajan mucho más que el límite de caída del mapa, y la escalera sin fin, algo más.
+    // Los pozos y lo que no tiene fin bajan mucho más que el límite de caída del mapa.
     float hasta = limite;
     for (const TPair<V3, V3>& b : pozos)
         if (p.x > b.Key.x - 30 && p.x < b.Value.x + 30 && p.z > b.Key.z - 30 && p.z < b.Value.z + 30) hasta = -500;
     for (const TPair<V3, V3>& b : pozosPuente) if (EnPlanta(b, p)) hasta = -500;
-    if (hayInfinita)
-    {
-        const V3 local = p - infinita;
-        if (FMath::Abs(local.x) < 3.41f && FMath::Abs(local.z) < 3.41f)
-        {
-            hasta = -12;
-            // Margen para no alternar al pararse en la frontera entre dos vueltas.
-            if (FMath::Abs(local.y) > AlturaVuelta - .10f && !cayendo)
-            {
-                const float sentido = local.y > 0 ? 1.f : -1.f;
-                yo->Trasladar(yo->body.position - V3::up() * (sentido * AlturaVuelta), yo->rumbo);
-            }
-        }
-    }
+    if (yo->infinito.IsValid()) hasta = yo->infinito->Limite(p, hasta);
     juego->CambiarLimiteCaida(hasta);
     const float reloj = GetWorld()->GetTimeSeconds();
     if (reloj >= proxima) { proxima = reloj + .25f; Alumbrar(yo->body.position); }
