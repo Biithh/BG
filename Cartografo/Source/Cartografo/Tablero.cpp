@@ -37,33 +37,40 @@ namespace
     FLinearColor ColorDif(const FString& d) { return d == TEXT("Facil") ? Verde : d == TEXT("Media") ? Ambar : Rojo; }
     const TCHAR* Filtros[] = { TEXT("Todas"), TEXT("Facil"), TEXT("Media"), TEXT("Dificil") };
 
-    // El lienzo solo pinta letras que vengan de un UFont: las de la interfaz de Slate las descarta sin avisar.
-    FSlateFontInfo Letra(int px, bool negrita)
-    {
-        static TWeakObjectPtr<const UObject> roboto;
-        if (!roboto.IsValid()) roboto = LoadObject<UObject>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto"));
-        return FSlateFontInfo(roboto.Get(), FMath::Max(1, FMath::RoundToInt(px * .75f)), negrita ? TEXT("Bold") : TEXT("Regular"));
-    }
-    FVector2D Medida(const FString& s, int px, bool negrita)
-    {
-        return FVector2D(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(s, Letra(px, negrita)));
-    }
+}
+
+// El lienzo solo pinta letras que vengan de un UFont: las de la interfaz de Slate las descarta sin avisar.
+FSlateFontInfo FTablero::Letra(int px, bool negrita) const
+{
+    static TMap<FString, TWeakObjectPtr<const UObject>> letras;
+    TWeakObjectPtr<const UObject>& f = letras.FindOrAdd(tipo);
+    if (!f.IsValid()) f = LoadObject<UObject>(nullptr, tipo);
+    return FSlateFontInfo(f.Get(), FMath::Max(1, FMath::RoundToInt(px * .75f)), negrita ? TEXT("Bold") : TEXT("Regular"));
+}
+
+FVector2D FTablero::Medida(const FString& s, int px, bool negrita) const
+{
+    return FVector2D(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(s, Letra(px, negrita)));
 }
 
 bool FTablero::Preparar(AExplorador& yo)
 {
     TArray<TSharedPtr<FJsonObject>> datos = yo.juego->Componentes(TEXT("Tablero"));
     if (datos.Num() == 0) return false;
-    TSharedPtr<FJsonObject> c = J::O(datos[0], TEXT("campos"));
+    fondo = Fondo;
+    return Montar(yo, J::O(datos[0], TEXT("campos")), yo.juego->Por(int32(J::N(datos[0], TEXT("id")))));
+}
+
+bool FTablero::Montar(AExplorador& yo, const TSharedPtr<FJsonObject>& c, AActor* a)
+{
     origen = J::V(c, TEXT("origen"));
     ejeU = J::V(c, TEXT("ejeU"));
     ejeV = J::V(c, TEXT("ejeV"));
     normal = J::V(c, TEXT("normal"));
     yo_ = &yo;
-    AActor* a = yo.juego->Por(int32(J::N(datos[0], TEXT("id"))));
-    UMaterialInterface* base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/BG/Materiales/M_Pantalla.M_Pantalla"));
+    UMaterialInterface* base = LoadObject<UMaterialInterface>(nullptr, cristal);
     if (!a || !base) { UE_LOG(LogTemp, Error, TEXT("CARTOGRAFO sin tableta")); return false; }
-    rt = TStrongObjectPtr<UTextureRenderTarget2D>(UKismetRenderingLibrary::CreateRenderTarget2D(&yo, ANCHO, ALTO, RTF_RGBA8_SRGB));
+    rt = TStrongObjectPtr<UTextureRenderTarget2D>(UKismetRenderingLibrary::CreateRenderTarget2D(&yo, anchoPx, altoPx, RTF_RGBA8_SRGB));
     UMaterialInstanceDynamic* m = UMaterialInstanceDynamic::Create(base, &yo);
     m->SetTextureParameterValue(TEXT("Tex"), rt.Get());
     TArray<UStaticMeshComponent*> mallas;
@@ -87,10 +94,7 @@ void FTablero::Actualizar(AExplorador& yo, float dt)
         enfoque = false;
         if (!yo.mandosQuietos && !yo.EnPausa())
         {
-            const V3 ojos = yo.OjosMundo();
-            Fisica::Golpe h;
-            if (Fisica::Raycast(yo.GetWorld(), ojos, yo.MiradaMundo() * V3::forward(), Alcance, h, &yo))
-                enfoque = h.Nombre().StartsWith(TEXT("Tablero")) && U::Dot(ojos - Centro(), normal) > 0;
+            enfoque = Mirando(yo);
         }
         if (enfoque && yo.Pulsada(EKeys::E)) Entrar(yo);
     }
@@ -98,7 +102,7 @@ void FTablero::Actualizar(AExplorador& yo, float dt)
     {
         t = U::MoveTowards(t, usando ? 1.f : 0.f, dt / Duracion);
         const float s = U::SmoothStep(0, 1, t);
-        const V3 de = camPos, a = Centro() + normal * .72f;
+        const V3 de = camPos, a = Centro() + normal * cerca;
         const V3 pos = U::Lerp(de, a, s);
         const Q giro = U::Slerp(camRot, U::LookRotation(-normal, ejeV.normalized()), s);
         yo.camara->SetWorldLocationAndRotation(U::A(pos), U::A(giro));
@@ -117,12 +121,13 @@ void FTablero::Actualizar(AExplorador& yo, float dt)
                 if (den < -1e-4f)
                 {
                     const V3 p = o + d * (U::Dot(origen - o, normal) / den) - origen;
-                    puntero = FVector2D(U::Dot(p, ejeU) / ejeU.sqrMagnitude() * ANCHO, (1 - U::Dot(p, ejeV) / ejeV.sqrMagnitude()) * ALTO);
+                    puntero = FVector2D(U::Dot(p, ejeU) / ejeU.sqrMagnitude() * anchoPx, (1 - U::Dot(p, ejeV) / ejeV.sqrMagnitude()) * altoPx);
                 }
             }
             if (yo.Pulsada(EKeys::LeftMouseButton)) clic = true;
             if (yo.Pulsada(EKeys::MouseScrollUp)) rueda += 1;
             if (yo.Pulsada(EKeys::MouseScrollDown)) rueda -= 1;
+            Teclas(yo);
         }
         if (usando) sucio = true;
     }
@@ -134,6 +139,14 @@ void FTablero::Actualizar(AExplorador& yo, float dt)
         clic = false;
         rueda = 0;
     }
+}
+
+bool FTablero::Mirando(AExplorador& yo) const
+{
+    const V3 ojos = yo.OjosMundo();
+    Fisica::Golpe h;
+    return Fisica::Raycast(yo.GetWorld(), ojos, yo.MiradaMundo() * V3::forward(), Alcance, h, &yo) &&
+        h.Nombre().StartsWith(TEXT("Tablero")) && U::Dot(ojos - Centro(), normal) > 0;
 }
 
 void FTablero::Entrar(AExplorador& yo)
@@ -192,7 +205,7 @@ void FTablero::Dibujar(AExplorador& yo, APantalla& g)
 // ---------------------------------------------------------------- dibujo
 void FTablero::Pintar(AExplorador& yo)
 {
-    UKismetRenderingLibrary::ClearRenderTarget2D(&yo, rt.Get(), Fondo);
+    UKismetRenderingLibrary::ClearRenderTarget2D(&yo, rt.Get(), fondo);
     FVector2D medida;
     FDrawToRenderTargetContext contexto;
     UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(&yo, rt.Get(), lienzo, medida, contexto);

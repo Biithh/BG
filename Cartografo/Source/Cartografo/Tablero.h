@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Unidad.h"
 
 class AExplorador;
@@ -15,9 +16,10 @@ class UCanvas;
 class FTablero
 {
 public:
+    virtual ~FTablero() = default;
     bool Preparar(AExplorador& yo);
     void Actualizar(AExplorador& yo, float dt);          // mandos, cámara y redibujo
-    void Dibujar(AExplorador& yo, APantalla& p);         // los rótulos sobre la imagen del juego
+    virtual void Dibujar(AExplorador& yo, APantalla& p);         // los rótulos sobre la imagen del juego
     bool Ocupado() const { return usando || t > 0; }
     void Usar(AExplorador& yo) { Entrar(yo); }
     void Soltar(AExplorador& yo) { Salir(yo); }
@@ -25,7 +27,22 @@ public:
     bool clic = false;
     bool manual = false;                                  // una prueba lleva el puntero
 
-private:
+    U::V3 Centro() const { return origen + (ejeU + ejeV) * .5f; }
+
+protected:
+    // Lo que cambia de una pantalla a otra (la terminal de la tienda hereda de esta).
+    int anchoPx = 1024, altoPx = 640;
+    float cerca = .72f;                                   // a qué distancia se pone la cámara
+    FLinearColor fondo;
+    bool Montar(AExplorador& yo, const TSharedPtr<class FJsonObject>& c, class AActor* a);
+    virtual bool Mirando(AExplorador& yo) const;
+    virtual void Interfaz();
+    virtual void Teclas(AExplorador& yo) {}
+    FSlateFontInfo Letra(int px, bool negrita) const;
+    FVector2D Medida(const FString& s, int px, bool negrita) const;
+    const TCHAR* cristal = TEXT("/Game/BG/Materiales/M_Pantalla.M_Pantalla");
+    const TCHAR* tipo = TEXT("/Engine/EngineFonts/Roboto.Roboto");
+
     U::V3 origen, ejeU, ejeV, normal, camPos;
     U::Q camRot;
     TStrongObjectPtr<UTextureRenderTarget2D> rt;
@@ -38,7 +55,6 @@ private:
     UCanvas* lienzo = nullptr;
     AExplorador* yo_ = nullptr;
 
-    U::V3 Centro() const { return origen + (ejeU + ejeV) * .5f; }
     void Entrar(AExplorador& yo);
     void Salir(AExplorador& yo);
     void Terminar(AExplorador& yo);
@@ -53,7 +69,6 @@ private:
     bool Pulsa(float x, float y, float w, float h);
     bool Boton(float x, float y, float w, float h, const FString& s, const FLinearColor& c, bool lleno = true, bool activo = true);
     void Pastilla(float x, float y, float w, float h, const FString& s, const FLinearColor& c);
-    void Interfaz();
     void Encargos();
     void Detalle(int i);
     void Progreso();

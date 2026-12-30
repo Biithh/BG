@@ -13,7 +13,7 @@ que queda descartado; lo que se dice abajo de traer la escena desde Unity es sol
 | Mayús izquierda | correr |
 | Espacio | saltar y trepar |
 | C / Z | agacharse / tumbarse |
-| E | abrir puertas |
+| E | abrir puertas, usar el tablero y el ordenador, coger el paquete |
 | F | linterna |
 | V (mantener) | vista en tercera persona |
 | F9 | panel de teletransporte y modo volar |
@@ -72,7 +72,7 @@ En Git Bash hay que usar `MSYS_NO_PATHCONV=1` para lanzar el editor con `/Game/.
 
     UnrealEditor.exe <ruta>\Cartografo.uproject /Game/Nivel0/Nivel0 -game -windowed -prueba=<nombre> -benchmark -fps=30
 
-`andar`, `puertas`, `mapa` (pasillos nuevos, volar y puertas cerradas), `trepar`, `aparte` (portales, pozos y escalera sin fin), `interfaz` (panel F9 y
+`andar`, `puertas`, `mapa` (pasillos nuevos, volar y puertas cerradas), `tienda` (comprar y recoger el pedido), `trepar`, `aparte` (portales, pozos y escalera sin fin), `interfaz` (panel F9 y
 misiones), `apagado`, `lugares`, `vistas` y `fps` (sin `-benchmark`). El informe y las capturas quedan en
 `Saved/pruebas` (con el ejecutable, en `Build/Windows/Cartografo/Saved/pruebas`).
 
@@ -136,6 +136,12 @@ que oscurece poco a poco entre `Inicio` y `Fin`). Las copias están quietas. Cua
 vuelta, `Ajustar` lo mueve un número entero de vueltas junto con la cámara y los vectores de movimiento
 (`r.MotionVectorSimulation=1`), y la imagen no cambia. La escalera sin fin tiene la puerta de salida en cada piso.
 `Cientificos.cpp` gira las cabezas hacia el jugador.
+
+La tienda de la Sala 0 (el ordenador y la máquina de entrega) se modela en `modelar_terminal.py`. Su función `datos()`
+define el saldo inicial y la lista de artículos (clave, nombre, precio y texto), que `preparar_arreglos.py` copia a `juego.json`.
+`Tienda.cpp` hereda la pantalla de `Tablero.cpp` y mueve las lamas, el paquete y los pilotos. El saldo y las compras no se
+guardan entre partidas y lo comprado todavía no hace nada: la linterna de F es la de siempre. Los sonidos salen de
+`hacer_maquina.py` (numpy) y entran con `importar_audio.py`.
 
 Los científicos salen de `civiles.py`: cuerpos escaneados de Renderpeople, exportados con `exportar_civiles.py` a
 `Fuente/civiles`. Su licencia no permite redistribuirlos y por eso `Fuente` no se sube al repositorio.

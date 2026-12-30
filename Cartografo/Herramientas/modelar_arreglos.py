@@ -18,6 +18,7 @@ import glb
 import civiles
 import personas
 import modelar_muebles
+import modelar_terminal
 
 RAIZ = Path(__file__).resolve().parents[1]
 SALIDA = RAIZ / 'Fuente/ue'
@@ -769,6 +770,7 @@ exterior()
 luz('Cinta', (-221.6, 3.6, 41.2), 1100, (1, .9, .72), 5.5, sombra=False, foco=100, mira=(-48, 0))
 sillas = modelar_muebles.sillas(Pieza, mat)
 modelar_muebles.rotas(Pieza, mat, SALIDA / 'rotas.json')
+modelar_terminal.terminal(bpy, Pieza, mat, imagen, luz, ruido)
 partes = {n: p.acabar() for n, p in piezas.items()}
 (SALIDA / 'muebles_medidas.json').write_text(json.dumps({n: [np.min(p.v, 0).tolist(), np.max(p.v, 0).tolist()] for n, p in sillas.items()}), encoding='utf8')
 glb.escribir(SALIDA / 'nuevas.glb', partes)
@@ -818,9 +820,13 @@ if '--ver' in sys.argv:
         o.location = (x, 303, 3)
         o.rotation_euler = (Vector((301.3, 300, .3)) - o.location).to_track_quat('-Z', 'Y').to_euler()
         bpy.context.collection.objects.link(o)
-    for n, a, b, f, ev in (('sillas', (301.3, 1.3, 303.6), (301.35, .42, 300), 40, 0), ('lab', (35.5, 1.62, -36.2), (35.45, 2.9, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -38.2), (34.0, 2.9, -41.2), 30, 1.2),
+    for n, a, b, f, ev in (('terminal', (38.0, 1.65, -35.6), (38.75, 1.35, -39.7), 24, 1.5), ('terminal_mesa', (37.75, 1.5, -38.1), (37.35, 1.0, -39.3), 26, 1.5),
+                           ('terminal_maquina', (39.2, 1.6, -37.4), (39.95, 1.35, -39.2), 24, 1.5), ('terminal_lado', (36.6, 1.5, -38.0), (39.3, 1.4, -39.4), 26, 1.5),
+                           ('sillas', (301.3, 1.3, 303.6), (301.35, .42, 300), 40, 0), ('lab', (35.5, 1.62, -36.2), (35.45, 2.9, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -38.2), (34.0, 2.9, -41.2), 30, 1.2),
                            ('tienda_puerta', (CX, 1.62, 23.4), (CX, 1.7, 0), 24, 1.6), ('tienda_calle', (CX - 9, 1.62, 21.5), (CX + 4, 1.8, -10), 24, 1.6),
                            ('coche', (CX + 3.5, 1.5, 4.5), (CX + 7.6, .7, -1), 35, 1.6)):
+        if '--solo' in sys.argv and sys.argv[sys.argv.index('--solo') + 1] not in n:
+            continue
         cam.location = personas.B(np.array(a))
         cam.rotation_euler = (Vector(personas.B(np.array(b))) - cam.location).to_track_quat('-Z', 'Y').to_euler()
         cam.data.lens = f

@@ -6,6 +6,7 @@
 #include "Panel.h"
 #include "Misiones.h"
 #include "Tablero.h"
+#include "Tienda.h"
 #include "Aparte.h"
 #include "Infinito.h"
 #include "Camera/CameraComponent.h"
@@ -80,6 +81,8 @@ void AExplorador::BeginPlay()
     if (!misiones->Cargar(*this, juego->prueba ? TEXT("misiones_prueba.json") : TEXT("misiones_Nivel0.json"))) misiones.Reset();
     tablero = MakeUnique<FTablero>();
     if (!tablero->Preparar(*this)) tablero.Reset();
+    tienda = MakeUnique<FTienda>();
+    if (!tienda->Preparar(*this)) tienda.Reset();
     for (const TSharedPtr<FJsonObject>& g : juego->Componentes(TEXT("PuertasCerradas")))
         for (const TSharedPtr<FJsonValue>& v : J::O(g, TEXT("campos"))->GetArrayField(TEXT("puertas")))
             cerradas.Add({ J::V(v->AsObject(), TEXT("centro")), J::V(v->AsObject(), TEXT("normal")) });
@@ -461,6 +464,7 @@ void AExplorador::Actualizar(float deltaTime)
     const float dtTablero = FMath::Min(deltaTime, .05f);
     if (misiones) misiones->Actualizar(*this, dtTablero);
     if (tablero) tablero->Actualizar(*this, dtTablero);
+    if (tienda) tienda->Avanzar(*this, dtTablero);
     if (!mandosQuietos && Pulsada(EKeys::F) && !Trepando()) equipo->Alternar();
     // Consultar la posicion actual tambien al saltar de planta desde F9.
     const V3& piePozo = body.position;
@@ -578,6 +582,7 @@ void AExplorador::Dibujar(APantalla& g)
     panel->Dibujar(*this, g);
     if (panel->abierto) return;
     if (tablero) { tablero->Dibujar(*this, g); if (tablero->Ocupado()) return; }
+    if (tienda) { tienda->Dibujar(*this, g); if (tienda->Ocupado()) return; }
     const float ancho = g.Ancho(), alto = g.Alto();
     if (!paused)
     {

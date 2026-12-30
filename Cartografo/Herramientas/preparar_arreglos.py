@@ -13,6 +13,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 import glb
+import modelar_terminal
 
 RAIZ = Path(__file__).resolve().parents[1]
 FUENTE = RAIZ / 'Fuente' / 'ue'
@@ -191,7 +192,7 @@ def datos():
     def queda(l):
         if l['grupo'] == 'Cosas atravesadas':
             return l['nombre'] in QUEDAN
-        return not (l['nivel'] == 'Almacenes Lucero' and l['nombre'] in ('La fachada', 'El coche', 'La puerta de cinta (salida)', 'El aparcamiento, desde dentro')) and l['nombre'] != 'Los científicos'
+        return not (l['nivel'] == 'Almacenes Lucero' and l['nombre'] in ('La fachada', 'El coche', 'La puerta de cinta (salida)', 'El aparcamiento, desde dentro')) and l['nombre'] not in ('Los científicos', 'El ordenador de la tienda')
     lugares[:] = [l for l in lugares if queda(l)]
     for l in lugares:
         if l['nivel'] == 'El Puente' and l['pie'][0] > 89:
@@ -201,6 +202,8 @@ def datos():
                     dict(nivel='Almacenes Lucero', grupo='Dentro', nombre='El aparcamiento, desde dentro', pie=[-220, .003, 22.2], rumbo=180, cabeceo=-2)]
     i = next(i for i, l in enumerate(lugares) if l['grupo'] == 'Sala 0') + 1
     lugares.insert(i, dict(nivel=lugares[i - 1]['nivel'], grupo='Sala 0', nombre='Los científicos', pie=[35.6, 0, -36.4], rumbo=180, cabeceo=-14))
+    lugares.insert(i + 1, dict(nivel=lugares[i - 1]['nivel'], grupo='Sala 0', nombre='El ordenador de la tienda', pie=[38.2, 0, -36.9], rumbo=180, cabeceo=8))
+    j['Tienda'] = [dict(id=0, nombre='Tienda', p=[0, 0, 0], q=[0, 0, 0, 1], s=[1, 1, 1], campos=modelar_terminal.datos())]
     ruta.write_text(json.dumps(j, ensure_ascii=False), encoding='utf8')
 
 

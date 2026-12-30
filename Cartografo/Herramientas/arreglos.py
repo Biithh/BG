@@ -280,7 +280,22 @@ def cajas(plan):
 
 
 # ------------------------------------------------------------------ lo nuevo
+def pantalla_mate():
+    """El cristal del ordenador de la tienda: como el del tablero, pero sin que las lámparas tapen las letras."""
+    ruta = BASE + '/Materiales/M_Terminal'
+    if EAL.does_asset_exist(ruta):
+        return
+    m = EAL.duplicate_asset(BASE + '/Materiales/M_Pantalla', ruta)
+    MEL.get_material_property_input_node(m, unreal.MaterialProperty.MP_ROUGHNESS).set_editor_property('r', .7)
+    brillo = MEL.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 450)
+    brillo.set_editor_property('r', .1)
+    MEL.connect_material_property(brillo, '', unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m, False)
+
+
 def nuevas():
+    pantalla_mate()
     j = json.loads((FUENTE / 'nuevas.json').read_text(encoding='utf8'))
     ficheros = sorted((FUENTE / 'texturas_nuevas').glob('*.png'))
     importar(ficheros, BASE + '/TexturasNuevas')

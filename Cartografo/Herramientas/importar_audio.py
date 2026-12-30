@@ -8,7 +8,7 @@ DESTINO = '/Game/BG/Audio'
 
 
 def audio():
-    ficheros = [f for c in ('Musica', 'Pasos') for f in sorted((RAIZ / 'Fuente' / c).glob('*.wav'))]
+    ficheros = [f for c in ('Musica', 'Pasos', 'Maquina') for f in sorted((RAIZ / 'Fuente' / c).glob('*.wav'))]
     tareas = []
     for f in ficheros:
         t = unreal.AssetImportTask()

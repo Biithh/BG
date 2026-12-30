@@ -18,6 +18,7 @@ class FEquipo;
 struct FPanel;
 class FMisiones;
 class FTablero;
+class FTienda;
 class APantalla;
 class AAparte;
 class AInfinito;
@@ -67,6 +68,7 @@ public:
     TUniquePtr<FPanel> panel;
     TUniquePtr<FMisiones> misiones;
     TUniquePtr<FTablero> tablero;
+    TUniquePtr<FTienda> tienda;                // el ordenador de la Sala 0 y su máquina de entrega
 
     // ------------------------------------------------ control
     void Trasladar(const U::V3& pies, const U::Q& giro);      // recolocar sin caídas ni tirones

@@ -1,4 +1,4 @@
-// Pruebas automáticas: -prueba=lugares|andar|puertas|mapa|aparte|trepar|interfaz|apagado|fps|vistas. Deja un informe y capturas en Saved/pruebas y sale.
+// Pruebas automáticas: -prueba=lugares|andar|puertas|mapa|tienda|aparte|trepar|interfaz|apagado|fps|vistas. Deja un informe y capturas en Saved/pruebas y sale.
 #include "Explorador.h"
 #include "Juego.h"
 #include "Puerta.h"
@@ -19,6 +19,7 @@
 #include "Lamparas.h"
 #include "EngineUtils.h"
 #include "Misiones.h"
+#include "Tienda.h"
 #include "Panel.h"
 #include "Movimientos.h"
 #include "Components/StaticMeshComponent.h"
@@ -841,6 +842,80 @@ void AExplorador::Prueba(float dt)
                 Esperar(.8f);
                 Foto(Nombre[i], .3f);
             }
+        }
+        else if (que == TEXT("tienda"))
+        {
+            // Comprar en el ordenador como lo haría el jugador, ver salir el paquete, cogerlo y que se cierre.
+            using EE = FTienda::EEstado;
+            if (!tienda) { Apunta(false, TEXT("no hay tienda")); return; }
+            FTienda* v = tienda.Get();
+            const V3 centro = v->Centro();
+            auto Mirar = [this](const V3& a) { const V3 d = a - OjosMundo(); rumbo = Q::Euler(0, FMath::Atan2(d.x, d.z) * U::Rad2Deg, 0); Cabecear(-FMath::Atan2(d.y, FVector2D(d.x, d.z).Size()) * U::Rad2Deg); };
+            auto Hasta = [e, v, Apunta](EE meta, float tope, const FString& que2)
+            {
+                e->pasos.Add([v, meta, tope, que2, Apunta](float t, float)
+                {
+                    if (v->Estado() == meta) { Apunta(true, FString::Printf(TEXT("%s a los %.1f s"), *que2, t)); return true; }
+                    if (t < tope) return false;
+                    Apunta(false, que2 + TEXT(": no llega"));
+                    return true;
+                });
+            };
+            Hacer([Ir]() { Ir(V3(37.9f, 0, -36.6f), 180, 6); });
+            Foto(TEXT("conjunto"), 4);
+            Hacer([Ir]() { Ir(V3(39.5f, 0, -37.35f), 180, 6); });
+            Foto(TEXT("maquina"), 2);
+            Hacer([this, Ir, Mirar, centro]() { Ir(V3(37.0f, 0, -37.65f), 180, 0); Mirar(centro); });
+            Foto(TEXT("ordenador"), 2);
+            Hacer([v, Apunta, this]() { Apunta(!v->Ocupado() && v->Saldo() == 500 && v->Tengo(TEXT("linterna")) == 0 && !v->PaqueteALaVista() && v->Abierta() == 0, TEXT("en reposo: 500 cr, sin paquete y persiana cerrada")); });
+            Mantener(.05f, {}, { EKeys::E });
+            Esperar(1);
+            Hacer([v, Apunta]() { Apunta(v->Ocupado(), TEXT("E sienta al jugador en el ordenador")); });
+            Foto(TEXT("pantalla"), .6f);
+            Mantener(.05f, {}, { EKeys::Enter });
+            Esperar(.3f);
+            Hacer([v, Apunta]() { Apunta(v->Estado() == EE::Pedido && v->Saldo() == 455, FString::Printf(TEXT("comprar cobra 45 cr: quedan %d"), v->Saldo())); });
+            Mantener(.05f, {}, { EKeys::Enter });
+            Esperar(.3f);
+            Hacer([v, Apunta]() { Apunta(v->Saldo() == 455, TEXT("no deja comprar dos veces con un pedido pendiente")); });
+            Foto(TEXT("comprado"), .3f);
+            Esperar(2);
+            Hacer([v, Apunta]() { Apunta(v->Estado() == EE::Pedido, TEXT("la máquina espera a que se levante")); });
+            Mantener(.05f, {}, { EKeys::E });
+            Esperar(.45f);
+            Hacer([this, v, Ir, Mirar, Apunta]() { Apunta(!v->Ocupado() && !mandosQuietos && !camaraAjena, TEXT("E lo levanta y devuelve los mandos")); Ir(V3(39.75f, 0, -37.45f), 180, 0); Mirar(V3(40.05f, 1.3f, -38.7f)); });
+            Hasta(EE::Abre, 3, TEXT("la persiana empieza a subir"));
+            Foto(TEXT("subiendo"), .85f);
+            Hasta(EE::Sale, 3, TEXT("persiana arriba"));
+            Hacer([v, Apunta]() { Apunta(v->Abierta() > .99f && v->PaqueteALaVista(), TEXT("abierta del todo, con el paquete dentro")); });
+            Foto(TEXT("sale"), .45f);
+            Hasta(EE::Espera, 3, TEXT("el paquete llega a la bandeja"));
+            Hacer([v, Mirar]() { Mirar(v->Paquete()); });
+            Foto(TEXT("paquete"), .8f);
+            Esperar(3);
+            Hacer([v, Apunta]() { Apunta(v->Estado() == EE::Espera, TEXT("no se cierra mientras no se coja")); });
+            Hacer([this]() { rumbo = Q::Euler(0, 0, 0); });
+            Mantener(.05f, {}, { EKeys::E });
+            Esperar(.2f);
+            Hacer([v, Mirar, Apunta]() { Apunta(v->Estado() == EE::Espera && v->Tengo(TEXT("linterna")) == 0, TEXT("de espaldas no se coge")); Mirar(v->Paquete()); });
+            Esperar(.2f);
+            Mantener(.05f, {}, { EKeys::E });
+            Esperar(.2f);
+            Hacer([v, Apunta]() { Apunta(v->Tengo(TEXT("linterna")) == 1 && !v->PaqueteALaVista(), TEXT("se coge: una linterna y el paquete desaparece")); });
+            Foto(TEXT("bajando"), .8f);
+            Hasta(EE::Reposo, 4, TEXT("la persiana vuelve a cerrarse"));
+            Hacer([v, Apunta]() { Apunta(v->Abierta() < .001f, TEXT("cerrada del todo")); });
+            Foto(TEXT("cerrada"), .5f);
+            Hacer([v, Apunta]()
+            {
+                int n = 0;
+                while (n < 50 && v->Comprar(0)) { n++; break; }
+                Apunta(n == 1 && v->Saldo() == 410, TEXT("se puede volver a comprar"));
+            });
+            // Se anda alrededor sin engancharse: entre la mesa y el sillón, y por delante de la máquina.
+            Hacer([Ir]() { Ir(V3(35.9f, 0, -37.4f), 90, 0); });
+            Mantener(3.2f, { EKeys::W });
+            Hacer([this, Apunta]() { Apunta(body.position.x > 39.5f, FString::Printf(TEXT("se pasa por delante andando: x %.2f"), body.position.x)); });
         }
         else if (que == TEXT("vistas"))
         {
