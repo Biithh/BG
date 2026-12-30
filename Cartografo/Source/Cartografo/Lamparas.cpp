@@ -213,7 +213,7 @@ void ALamparas::Apartar(const V3& ojo)
     for (int n : profundas)
     {
         FLampara& l = lamparas[n];
-        const bool ver = FMath::Abs(l.p.y - ojo.y) < 31 && FMath::Abs(l.p.x - ojo.x) < 110 && FMath::Abs(l.p.z - ojo.z) < 110;
+        const bool ver = FMath::Abs(l.p.y - ojo.y) < 66 && FMath::Abs(l.p.x - ojo.x) < 110 && FMath::Abs(l.p.z - ojo.z) < 110;
         if (ver == l.vista) continue;
         l.vista = ver;
         l.luz->SetVisibility(ver);

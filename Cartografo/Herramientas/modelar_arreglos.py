@@ -15,8 +15,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import glb
+import civiles
 import personas
-from posturas import POSTURAS
 
 RAIZ = Path(__file__).resolve().parents[1]
 SALIDA = RAIZ / 'Fuente/ue'
@@ -308,10 +308,14 @@ def pantallas(n=512):
     return im1, im2, im3
 
 
+ALTO = 1.45              # el suelo de la sala está a esta altura: desde abajo solo se les ve de pecho para arriba
+
+
 def laboratorio():
+    """Se modela con el suelo a cero y al final se sube entera, menos el papel de fuera."""
     x0, x1, z0, z1 = 31.3, 38.5, -43.3, -40.0
-    vx0, vx1, vy0, vy1 = 32.75, 38.15, .86, 2.62
-    techo = 2.86
+    vx0, vx1, vy0, vy1 = 32.75, 38.15, 1.0, 2.40
+    techo = 2.6
     im1, im2, im3 = pantallas()
     mat('lab_pared', (.62, .67, .66), .55)
     mat('lab_zocalo', (.25, .32, .33), .5)
@@ -334,15 +338,16 @@ def laboratorio():
     mat('lab_carpeta2', (.35, .05, .04), .6)
     mat('lab_carpeta3', (.08, .2, .12), .6)
     mat('papel', papel := (1, 1, 1), .65)                       # lo cambia arreglos.py por el del Nivel 0
+    fuera = Pieza('LabFuera', (34.9, 0, -41.6), choca=True)
     s = Pieza('LabSala', (34.9, 0, -41.6), choca=True)
     # Suelo, techo y paredes por dentro; papel por fuera hasta el techo del Nivel 0.
     s.caja((34.9, -.02, -41.6), (x1 - x0, .06, z1 - z0), 'lab_suelo')
     s.caja((34.9, techo + .05, -41.6), (x1 - x0 - .1, .1, z1 - z0), 'lab_techo')
     for x, lado in ((x0, 1), (x1, -1)):
-        s.caja((x + lado * .03, 2.1, -41.65), (.06, 4.26, z1 - z0 - .04), 'papel')
+        fuera.caja((x + lado * .03, 2.1, -41.65), (.06, 4.26, z1 - z0 - .04), 'papel')
         s.caja((x + lado * .10, 1.98, -41.65), (.08, 1.78, 3.2), 'lab_pared')
         s.caja((x + lado * .10, .55, -41.65), (.085, 1.1, 3.2), 'lab_zocalo')
-    s.caja((34.9, 2.1, z0 + .03), (x1 - x0, 4.26, .06), 'papel')
+    fuera.caja((34.9, 2.1, z0 + .03), (x1 - x0, 4.26, .06), 'papel')
     s.caja((34.9, 1.98, z0 + .10), (x1 - x0 - .2, 1.78, .08), 'lab_pared')
     s.caja((34.9, .55, z0 + .10), (x1 - x0 - .2, 1.1, .085), 'lab_zocalo')
     # La pared de la ventana, por el lado de la sala.
@@ -361,15 +366,15 @@ def laboratorio():
     for x in np.arange(vx0 + .1, vx1, .3):
         for y in (vy0, vy1):
             m.tubo((x, y, -39.655), (x, y, -39.645), .008, 'lab_acero', n=8)
-    v = Pieza('LabCristal', (35.45, 1.74, -39.85), choca=True, transparente=True, sombra=False)
+    v = Pieza('LabCristal', (35.45, 1.70, -39.85), choca=True, transparente=True, sombra=False)
     v.caja((35.45, (vy0 + vy1) / 2, -39.85), (vx1 - vx0 - .04, vy1 - vy0 - .04, .02), 'lab_vidrio')
     # Dos hileras de paneles.
     for x in (32.9, 34.9, 36.9):
         s.caja((x, techo - .005, -41.55), (1.24, .03, .64), 'lab_blanco')
         s.caja((x, techo - .022, -41.55), (1.16, .02, .56), 'lab_panel')
-        luz('Lab', (x, techo - .06, -41.55), 1150, (.86, .95, 1), 7, tam=(1.1, .52))
+        luz('Lab', (x, techo - .06, -41.55), 760, (.86, .95, 1), 7, tam=(1.1, .52))
     # La luz que sale por el cristal hacia el cuarto del jugador.
-    luz('LabDerrame', (35.45, 1.75, -39.62), 900, (.86, .95, 1), 9, tam=(5.2, 1.6), mira=(-14, 0))
+    luz('LabDerrame', (35.45, 1.7, -39.62), 480, (.86, .95, 1), 9, tam=(5.2, 1.3), mira=(-28, 0))
     # Encimera del fondo con armarios, aparatos y estantes.
     e = Pieza('LabEquipo', (34.9, 0, -42.8))
     zb = -42.86
@@ -425,10 +430,10 @@ def laboratorio():
     e.caja((38.33, 1.05, -41.1), (.04, 2.1, .95), 'lab_blanco')
     e.caja((38.31, 1.55, -41.1), (.03, .5, .3), 'lab_oscuro')
     e.tubo((38.29, 1.0, -41.48), (38.22, 1.0, -41.48), .02, 'lab_acero')
-    e.tubo((36.0, 2.45, -43.16), (36.0, 2.45, -43.12), .17, 'lab_oscuro', n=32)
-    e.tubo((36.0, 2.45, -43.13), (36.0, 2.45, -43.115), .155, 'lab_blanco', n=32)
-    e.caja((36.0, 2.50, -43.11), (.012, .11, .006), 'lab_oscuro')
-    e.caja((36.04, 2.45, -43.11), (.09, .012, .006), 'lab_oscuro')
+    e.tubo((36.0, 2.40, -43.16), (36.0, 2.40, -43.12), .17, 'lab_oscuro', n=32)
+    e.tubo((36.0, 2.40, -43.13), (36.0, 2.40, -43.115), .155, 'lab_blanco', n=32)
+    e.caja((36.0, 2.45, -43.11), (.012, .11, .006), 'lab_oscuro')
+    e.caja((36.04, 2.40, -43.11), (.09, .012, .006), 'lab_oscuro')
     # Mesa de control bajo el cristal: micrófono, grabadora, luces.
     c = Pieza('LabControl', (35.4, 0, -40.35))
     c.caja((33.3, .76, -40.31), (1.0, .04, .5), 'lab_acero', bisel=.006)
@@ -440,32 +445,33 @@ def laboratorio():
     c.tubo((33.62, .8, -40.3), (33.60, 1.08, -40.36), .006, 'lab_oscuro', n=8)
     c.tubo((33.60, 1.08, -40.36), (33.59, 1.12, -40.42), .014, 'lab_acero', n=12)
     # Piloto de grabación sobre la ventana, por el lado del jugador.
-    c.caja((35.45, 2.80, -39.675), (.22, .12, .05), 'lab_marco', bisel=.006)
-    c.tubo((35.45, 2.80, -39.652), (35.45, 2.80, -39.63), .022, 'lab_rojo', n=16)
+    c.caja((35.45, 2.56, -39.675), (.22, .12, .05), 'lab_marco', bisel=.006)
+    c.tubo((35.45, 2.56, -39.652), (35.45, 2.56, -39.63), .022, 'lab_rojo', n=16)
+    for p in piezas.values():
+        if p is not fuera:
+            p.v = [(x, y + ALTO, z) for x, y, z in p.v]
+            p.o[1] += ALTO
+            p.d['pos'][1] += ALTO
+    for l in luces:
+        l['p'][1] += ALTO
 
 
 def cientificos():
-    personas.color_piel.foto = personas.color_piel()[1]
-    foto = personas.color_piel.foto
-    base, V, T = personas.leer()
-    bata = personas.Bata(base, V, T)
-    for n, c, r in (('bata', (.74, .77, .77), .85), ('camisa', (.32, .42, .58), .8), ('corbata', (.02, .03, .07), .55), ('pantalon', (.03, .032, .04), .85),
-                    ('zapato', (.012, .011, .01), .3), ('boton', (.02, .02, .02), .3), ('azul', (.02, .05, .3), .3), ('tarjeta', (.8, .8, .78), .35),
-                    ('rojo', (.45, .02, .02), .5), ('mascarilla', (.36, .56, .64), .9), ('carpeta', (.12, .06, .025), .6)):
+    for n, c, r in (('bata', (.70, .73, .73), .9), ('pantalon', (.03, .032, .04), .85), ('boton', (.02, .02, .02), .3), ('azul', (.02, .05, .3), .3),
+                    ('tarjeta', (.8, .8, .78), .35), ('rojo', (.45, .02, .02), .5), ('mascarilla', (.36, .56, .64), .9)):
         mat('cien_' + n, c, r)
     mat('cien_gafas', (.8, .9, .9), .02, opaco=.10)
-    quienes = (('1', 'carpeta', (.98, .98, 1.0), (33.75, 0, -41.15), 6), ('2', 'espalda', (.30, .24, .2), (35.5, 0, -41.0), 0), ('3', 'cristal', (.45, .35, .27), (37.1, 0, -40.62), -8))
-    for k, postura, pelo, p, giro in quienes:
-        a = personas.tenir(foto, pelo)[::-1]                # de abajo arriba en Blender
-        mat('cien_piel' + k, (1, 1, 1), .52, tex=imagen('T_Cientifico' + k, np.where(a > 0, a, 0)))
+    quienes = (('1', 'Nathan', (1, 1, 1), (33.6, ALTO, -40.95), 6, {}),
+               ('2', 'Sophia', (1, 1, 1), (35.45, ALTO, -40.75), 0, dict(gafas=True, mascarilla=True)),
+               ('3', 'Nathan', (.84, .80, .77), (37.2, ALTO, -40.95), -8, dict(espejo=True, mascarilla=True, gorro=True)))
+    for k, quien, tono, p, giro, ropa in quienes:
+        mat('cien_piel' + k, (1, 1, 1), .58, tex=imagen('T_Cientifico' + k, civiles.foto(quien, tono)))
         mm = {n[5:]: mats[n] for n in mats if n.startswith('cien_')}
         mm['piel'], mm['cristal_gafas'] = mats['cien_piel' + k], mats['cien_gafas']
-        q = POSTURAS[postura]
-        cu, ca, _ = personas.persona('c' + k, base, V, T, bata, q['postura'], mm, giros=q.get('giros'), **q.get('ropa', {}))
+        cu, ca, eje = civiles.cientifico('c' + k, quien, mm, **ropa)
         g = np.radians(giro)
         r = np.array([[np.cos(g), 0, np.sin(g)], [0, 1, 0], [-np.sin(g), 0, np.cos(g)]])
-        cuello = r @ np.array(personas.CUELLO) + p
-        for lista, nombre, pos, et in ((cu, 'Cientifico' + k, p, None), (ca, 'CientificoCabeza' + k, cuello, 'cabeza')):
+        for lista, nombre, pos, et in ((cu, 'Cientifico' + k, p, None), (ca, 'CientificoCabeza' + k, r @ eje + p, 'cabeza')):
             z = Pieza(nombre, pos, etiqueta=et)
             for o in lista:
                 z.objeto(o)
@@ -758,6 +764,8 @@ def cartel():
 laboratorio()
 cientificos()
 exterior()
+# Para que la puerta de cinta de la pared del fondo se vea desde lejos.
+luz('Cinta', (-221.6, 3.6, 41.2), 1100, (1, .9, .72), 5.5, sombra=False, foco=100, mira=(-48, 0))
 partes = {n: p.acabar() for n, p in piezas.items()}
 glb.escribir(SALIDA / 'nuevas.glb', partes)
 (SALIDA / 'nuevas.json').write_text(json.dumps(dict(
@@ -794,7 +802,7 @@ if '--ver' in sys.argv:
     s.view_settings.view_transform = 'AgX'
     s.render.resolution_x, s.render.resolution_y = 1280, 720
     (RAIZ / 'Saved/vistas_modelos').mkdir(parents=True, exist_ok=True)
-    for n, a, b, f, ev in (('lab', (35.5, 1.62, -37.2), (35.45, 1.55, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -39.2), (34.0, 1.5, -41.2), 30, 1.2),
+    for n, a, b, f, ev in (('lab', (35.5, 1.62, -36.2), (35.45, 2.9, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -38.2), (34.0, 2.9, -41.2), 30, 1.2),
                            ('tienda_puerta', (CX, 1.62, 23.4), (CX, 1.7, 0), 24, 1.6), ('tienda_calle', (CX - 9, 1.62, 21.5), (CX + 4, 1.8, -10), 24, 1.6),
                            ('coche', (CX + 3.5, 1.5, 4.5), (CX + 7.6, .7, -1), 35, 1.6)):
         cam.location = personas.B(np.array(a))

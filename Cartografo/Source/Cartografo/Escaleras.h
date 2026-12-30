@@ -5,7 +5,7 @@
 
 struct FEscaleras
 {
-    static constexpr float Vuelta = .6f;        // metros por vuelta andando: dos peldaños de 30 cm
+    static constexpr float Vuelta = 1.2f;       // metros por vuelta andando: cuatro peldaños de 30 cm
     float Peso = 0;                             // cuánto mandan sobre la marcha normal
     bool Sube = true;
     float Cuerpo = 0, Cadera = 0, Hundir = 0, Fase = 0;

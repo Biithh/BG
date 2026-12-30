@@ -110,8 +110,8 @@ void FEscaleras::Avanzar(const UWorld* mundo, const U::T& jugador, V3 movimiento
     }
     if (Peso <= 0) return;
 
-    // Corriendo se suben los peldaños de dos en dos.
-    int porPaso = corre ? 2 : 1;
+    // De dos en dos andando y de tres en tres corriendo: a ese paso, pisarlos todos sería un pataleo.
+    int porPaso = corre ? 3 : 2;
     float zancada = porPaso * Huella * 2;               // metros por vuelta
     float apoyo = corre ? .44f : .56f;                  // parte de la vuelta con el pie en el suelo
     float delante = Sube ? .18f : .11f;                 // cuánto por delante de la cadera cae el pie

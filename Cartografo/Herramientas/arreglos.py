@@ -87,7 +87,7 @@ def limite_vista():
     for i, (n, v) in enumerate((('Inicio', 900), ('Fin', 2700), ('Peso', 0))):
         entradas.append((n, nodo(unreal.MaterialExpressionScalarParameter, -900, 440 + 90 * i, parameter_name=n, default_value=v), ''))
     c = nodo(unreal.MaterialExpressionCustom, -400, 100, output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT3,
-             code='float d = abs(P.z - O.z);\nfloat k = smoothstep(Inicio, Fin, d);\nreturn C.rgb * (1 - k * k * (3 - 2 * k) * Peso);')
+             code='float d = abs(P.z - O.z);\nfloat k = 1 - saturate((d - Inicio) / (Fin - Inicio));\nreturn C.rgb * lerp(1, k * k, Peso);')
     lista = []
     for n, _, _ in entradas:
         e = unreal.CustomInput()
@@ -159,8 +159,9 @@ def quitar(actores, plan):
             borrar(h)
         EAS.destroy_actor(a)
     for i in plan['quitar']:
-        for a in actores.get(f'u{i}', []):
-            borrar(a)
+        for a in actores.get(f'u{i}', []) + actores.get(f'c{i}', []):
+            if unreal.SystemLibrary.is_valid(a):          # puede haber caído ya con su padre
+                borrar(a)
 
 
 def cajas(plan):
@@ -223,7 +224,9 @@ def nuevas():
         k.set_cast_shadow(d['sombra'])
         k.set_collision_profile_name('BlockAll' if d['choca'] else 'NoCollision')
         for i, s in enumerate(sm.get_editor_property('static_materials')):
-            k.set_material(i, mats[str(s.get_editor_property('material_slot_name'))])
+            cual = mats.get(str(s.get_editor_property('material_slot_name')))      # al reimportar quedan huecos de antes, sin uso
+            if cual:
+                k.set_material(i, cual)
     for l in j['luces']:
         clase = unreal.RectLight if l['tam'] else unreal.SpotLight if l['foco'] else unreal.PointLight
         a = EAS.spawn_actor_from_class(clase, ue(l['p']), unreal.Rotator(roll=0, pitch=l['mira'][0], yaw=l['mira'][1]) if clase != unreal.PointLight else unreal.Rotator())

@@ -111,7 +111,7 @@ La prueba aparte recorre los dos pasillos y las 29 conexiones en ambos sentidos.
 Desde el suelo de El Pozo, la abertura iluminada en el centro de la pared oeste lleva
 al pasillo inferior. Atraviesa la sala de tabiques y la nave de vigas hasta la escalera
 de regreso. Tras 23 pisos desemboca en la sala de columnas, a la altura de entrada.
-El recorrido es continuo. F9 incluye cuatro puntos para revisarlo por separado.
+El recorrido es continuo. F9 incluye tres puntos para revisarlo por separado; el cuarto, Mirador del vacío, está en las escaleras.
 Las zonas nuevas usan la luminaria de cuatro tubos de Mapa22. El generador
 reemplaza las entradas vacio de Content/Datos/luminarias.json sin duplicarlas.
 El campo fallo controla los cinco parpadeos locales de los tubos y su luz rectangular.
@@ -130,8 +130,15 @@ Van encima del mapa ya montado. Orden para rehacerlos:
    `ARREGLOS=nuevas` o `ARREGLOS=pozo` solo repite esa parte. No sirve como commandlet: la importación se cae.
    Al cerrarse puede fallar python311.dll; si `Saved/arreglos.ok` pone `ok`, el mapa ya estaba guardado.
 
-`Infinito.cpp` lleva la escalera sin fin, la repetición de Entrada al vacío y el límite de visión de El Pozo
-(`M_LimiteVista`). `Cientificos.cpp` gira las cabezas hacia el jugador.
+`Infinito.cpp` lleva la escalera sin fin, la repetición de Entrada al vacío y el límite de visión (`M_LimiteVista`,
+que oscurece poco a poco entre `Inicio` y `Fin`). Las copias están quietas. Cuando el jugador se aleja más de media
+vuelta, `Ajustar` lo mueve un número entero de vueltas junto con la cámara y los vectores de movimiento
+(`r.MotionVectorSimulation=1`), y la imagen no cambia. La escalera sin fin tiene la puerta de salida en cada piso.
+`Cientificos.cpp` gira las cabezas hacia el jugador.
+
+Los científicos salen de `civiles.py`: cuerpos escaneados de Renderpeople, exportados con `exportar_civiles.py` a
+`Fuente/civiles`. Su licencia no permite redistribuirlos y por eso `Fuente` no se sube al repositorio.
+La puerta de cinta azul de la tienda está en la pared del fondo (`X_CINTA`, `Z_CINTA` en `preparar_arreglos.py`).
 
 ## Si no compila
 

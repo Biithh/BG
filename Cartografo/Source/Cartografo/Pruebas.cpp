@@ -146,6 +146,22 @@ void AExplorador::Prueba(float dt)
                 }
                 Apunta(true, FString::Printf(TEXT("%d de %d lugares con suelo y sitio para moverse"), bien, total));
             });
+            // Y en los de las escaleras, quedarse un rato: nada debe llevarse al jugador a otra parte.
+            for (const FLugar& l : Lugares(juego))
+            {
+                if (!l.grupo.EndsWith(TEXT("Escaleras sin destino"))) continue;
+                const FLugar lugar = l;
+                Hacer([Ir, lugar]() { Ir(lugar.pie, lugar.rumbo, lugar.cabeceo); });
+                Foto(lugar.nombre.Replace(TEXT(" "), TEXT("_")), 4);
+                Hacer([this, Apunta, lugar]()
+                {
+                    const float d = (body.position - lugar.pie).magnitude();
+                    Apunta(d < .3f && body.isGrounded, FString::Printf(TEXT("%s: cuatro segundos después, a %.2f m"), *lugar.nombre, d));
+                });
+            }
+            Hacer([Ir]() { Ir(V3(34, -92, 224), -90, 0); });
+            Mantener(9, { EKeys::W, EKeys::LeftShift });
+            Hacer([this, Apunta]() { Apunta(body.position.x < 12 && FMath::Abs(body.position.y + 92) < .3f, FString::Printf(TEXT("galería de abajo andando: x %.1f, altura %.1f"), body.position.x, body.position.y)); });
         }
         else if (que == TEXT("andar"))
         {
@@ -516,7 +532,7 @@ void AExplorador::Prueba(float dt)
                     Apunta(*cayo && d.magnitude() < 1, FString::Printf(TEXT("%s: cae %d y vuelve a la entrada (a %.2f m)"), *nombre, *cayo ? 1 : 0, d.magnitude()));
                 });
             }
-            // Escalera sin fin: se puede estar en los pisos copiados y a la segunda vuelta se vuelve sin notarlo.
+            // Escalera sin fin: desde cualquier piso se pasa al mismo punto de la vuelta de verdad.
             const TArray<FLugar> todos = Lugares(juego);
             const FLugar* descansillo = todos.FindByPredicate([](const FLugar& x) { return x.nombre == TEXT("Primer descansillo"); });
             if (!descansillo) Hacer([Apunta]() { Apunta(false, TEXT("escalera sin fin: no está el lugar")); });
@@ -528,7 +544,7 @@ void AExplorador::Prueba(float dt)
                 for (int k : { 0, 1, 2, 3, -2, -3, 4, -4, 40, 41, -40, -41 })
                 {
                     const V3 sitio = eje + Q::Euler(0, -90.f * k, 0) * (pie - eje) + V3::up() * (k * 1.6f);
-                    const V3 queda = sitio;      // ya no se salta a otro piso: son las copias las que acompañan
+                    const V3 queda = sitio - V3::up() * (6.4f * FMath::RoundToFloat(k == 2 || k == -2 ? 0 : k * .25f));
                     Hacer([Ir, sitio, yaw, k]() { Ir(sitio, yaw - 90.f * k, 25); });
                     Esperar(.8f);
                     Hacer([this, Apunta, k, queda]()
@@ -544,14 +560,45 @@ void AExplorador::Prueba(float dt)
             for (int k : { 0, 1, 5, -1, -2 })
             {
                 TSharedRef<V3> sitio = MakeShared<V3>();
-                Hacer([this, Ir, sitio, k]() { *sitio = V3(0, k * infinito->Periodo(), 206); Ir(*sitio, 0, 0); });
+                Hacer([this, Ir, sitio, k]() { Ir(V3(0, k * infinito->Periodo(), 206), 0, 0); *sitio = V3(0, 0, 206); });
                 Esperar(.8f);
                 Hacer([this, Apunta, sitio, k]()
                 {
                     const float d = (body.position - *sitio).magnitude();
-                    Apunta(d < .25f && body.isGrounded, FString::Printf(TEXT("vacío, repetición %+d: a %.2f m, suelo %d"), k, d, body.isGrounded ? 1 : 0));
+                    Apunta(d < .25f && body.isGrounded && FMath::Abs(body.position.y) < .3f, FString::Printf(TEXT("vacío, repetición %+d: a %.2f m, suelo %d"), k, d, body.isGrounded ? 1 : 0));
                 });
                 if (k == 5) Foto(TEXT("vacio_arriba"), 6);
+            }
+            // La costura: el mismo sitio justo antes y justo después de pasar de una vuelta a otra.
+            for (int v = 0; v < 2; v++)
+            {
+                const FString nombre = v ? TEXT("costura_vacio") : TEXT("costura_escalera");
+                Hacer([Ir, v]() { if (v) Ir(V3(0, 12, 206), 20, 0); else Ir(V3(167.356f, 3.2f, 48.1f), 200, 20); });
+                Foto(nombre + TEXT("_0"), 4);
+                Hacer([this, e, que, nombre, v]()
+                {
+                    infinito->Saltar(*this, v ? -18.f : -6.4f);
+                    const FString f = FPaths::ProjectSavedDir() / TEXT("pruebas") / FString::Printf(TEXT("%s_%02d_%s_1.png"), *que, e->capturas++, *nombre);
+                    FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(f), false, false);
+                });
+                Foto(nombre + TEXT("_2"), .1f);
+                Foto(nombre + TEXT("_3"), 3);
+            }
+            // Por las escaleras se va al paso de andar: seis metros en línea recta, primero hacia abajo.
+            for (int sube = 0; sube < 2; sube++)
+            {
+                TSharedRef<V3> marca = MakeShared<V3>();
+                Hacer([Ir, sube]() { if (sube) Ir(V3(0, 0, 206.2f), 0, 0); else Ir(V3(0, 3, 214.8f), 180, 10); });
+                Esperar(.6f);
+                Mantener(1.1f, { EKeys::W });
+                Hacer([this, marca]() { *marca = body.position; });
+                Mantener(1.5f, { EKeys::W });
+                Hacer([this, Apunta, marca, sube]()
+                {
+                    const V3 d = body.position - *marca;
+                    const float v = FMath::Abs(d.z) / 1.5f;
+                    Apunta(v > (sube ? 1.45f : 1.75f) && FMath::Abs(d.y) > .8f, FString::Printf(TEXT("%s escaleras a %.2f m/s (%.2f m de desnivel)"), sube ? TEXT("subir") : TEXT("bajar"), v, d.y));
+                });
             }
             // Tirarse al vacío: se cae sin fin y se despierta en la entrada.
             TSharedRef<int> antesVacio = MakeShared<int>(0);
@@ -584,7 +631,7 @@ void AExplorador::Prueba(float dt)
             // Los científicos siguen al jugador con la cabeza.
             for (float x : { 33.f, 38.f })
             {
-                Hacer([Ir, x]() { Ir(V3(x, 0, -37.5f), 180, 0); });
+                Hacer([Ir, x]() { Ir(V3(x, 0, -36.6f), 180, -16); });
                 Foto(FString::Printf(TEXT("cientificos_%.0f"), x), 5);
                 Hacer([this, Apunta, x]()
                 {
@@ -727,6 +774,15 @@ void AExplorador::Prueba(float dt)
             Esperar(3);
             for (const FString& q : nombres)
             {
+                // También un punto cualquiera: x,y,z,rumbo,cabeceo
+                TArray<FString> n;
+                if (q.ParseIntoArray(n, TEXT(",")) == 5)
+                {
+                    auto N = [n](int i) { return FCString::Atof(*n[i]); };
+                    Hacer([Ir, N]() { Ir(V3(N(0), N(1), N(2)), N(3), N(4)); });
+                    Foto(TEXT("punto_") + q, 3.5f);
+                    continue;
+                }
                 const FLugar* l = todos.FindByPredicate([&](const FLugar& x) { return x.nombre.Replace(TEXT(" "), TEXT("_")) == q; });
                 if (!l) { Nota(TEXT("no existe el lugar ") + q); continue; }
                 const FLugar lugar = *l;

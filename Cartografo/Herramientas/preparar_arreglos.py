@@ -10,6 +10,8 @@ Se puede ejecutar las veces que haga falta: siempre parte de los originales.
 import json
 from pathlib import Path
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 import glb
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -17,7 +19,7 @@ FUENTE = RAIZ / 'Fuente' / 'ue'
 E = glb.Leer(FUENTE / 'escena.glb')
 M = json.loads((FUENTE / 'montaje.json').read_text(encoding='utf8'))
 A = {a['id']: a for a in M['actores']}
-hechas, plan = {}, dict(mallas={}, colision={}, quitar=[], recolocar={}, cajas_mover=[], cajas_quitar=[], cajas=[])
+hechas, plan = {}, dict(mallas={}, colision={}, quitar=[], recolocar={}, cajas_mover=[], cajas=[])
 
 
 def matriz(t):
@@ -53,6 +55,23 @@ def cambiar(actor, malla, f, colision=False):
 def quitar_triangulos(p, cual):
     t = p['at']['POSITION'][p['tri']]
     return dict(p, tri=p['tri'][~cual(t.min(1), t.max(1))])
+
+
+def quitar_piezas(p, lo, hi):
+    """Fuera los objetos sueltos de la malla que caben enteros en la caja."""
+    v, t = p['at']['POSITION'], p['tri']
+    if not len(t):
+        return p
+    _, junto = np.unique(np.round(v, 4), axis=0, return_inverse=True)
+    j = junto.ravel()[t]
+    n = j.max() + 1
+    _, c = connected_components(coo_matrix((np.ones(2 * len(j)), (np.r_[j[:, 0], j[:, 1]], np.r_[j[:, 1], j[:, 2]])), (n, n)), False)
+    c = c[j[:, 0]]
+    a, b = np.full((n, 3), np.inf), np.full((n, 3), -np.inf)
+    np.minimum.at(a, c, v[t].min(1))
+    np.maximum.at(b, c, v[t].max(1))
+    dentro = (a >= lo).all(1) & (b <= hi).all(1)
+    return dict(p, tri=t[~dentro[c]])
 
 
 # ------------------------------------------------------------------ el puente, a la mitad
@@ -95,7 +114,7 @@ def puente():
 
 # ------------------------------------------------------------------ Almacenes Lucero
 CINTA, VELO, COLISION_TIENDA = 68834, 68788, 51234
-X_CINTA, Z_CINTA = -202.0, 21.95          # en la pared derecha, nada más entrar
+X_CINTA, Z_CINTA = -221.6, 43.6           # en la pared del fondo, al final del pasillo central
 
 
 def tienda():
@@ -107,6 +126,8 @@ def tienda():
                 p = quitar_triangulos(p, lambda a, b: (a[:, 1] > 7.2) & (b[:, 2] < 19.55))
             if actor == 76336:                                                     # el asfalto se hace nuevo, más grande
                 p = glb.partir(p, 2, 18.3)[1]
+            if actor == COLISION_TIENDA:
+                p = quitar_triangulos(p, lambda a, b: (a[:, 0] > -222.83) & (b[:, 0] < -220.36) & (b[:, 1] > .02) & (b[:, 1] < 2.25) & (a[:, 2] > 42.3) & (b[:, 2] < 43.59))
             return p
         return f
     for actor in (62954, 46890, 61534, 54186, 76336, 45980, 48296, 45018, 51458, 58304, 62806, 54730, 67028, 69786):
@@ -114,13 +135,16 @@ def tienda():
     cambiar(COLISION_TIENDA, 2272, fuera(COLISION_TIENDA), True)
     # Las puertas cerradas: nada pasa entre las hojas (invisible, dentro del grueso del cristal).
     plan['cajas'].append(dict(nombre='LuceroPuertaCierre', c=(-220, 1.6, 19.77), s=(2.5, 3.2, .06), mat=None))
-    # La cinta y su velo giran con su pared: de mirar a +z en (-220, 6,6) a mirar a -x en la pared derecha.
+    # Sitio para la cinta en la pared del fondo: fuera los aparatos apilados que quedarían delante.
+    for actor, a, b in ((64356, -221.05, -220.36), (80026, -222.83, -220.41)):
+        cambiar(actor, A[actor]['malla'], lambda p: quitar_piezas(p, (a, -.05, 42.3), (b, 2.25, 43.59)))
+    plan['quitar'] += [79778, 72396]                                              # lo que chocaba de esos aparatos
+    # La cinta y su velo dan media vuelta: de mirar a +z en (-220, 6,6) a mirar a -z en la pared del fondo.
     for actor in (CINTA, VELO):
         t = A[actor]['t']
         assert np.allclose(t['q'], [0, 0, 0, 1]), t
         x, z = t['p'][1] / 100, t['p'][0] / 100
-        # punto del mundo (x, z) -> (X_CINTA - (z - 6,6), Z_CINTA + (x + 220))
-        plan['recolocar'][str(actor)] = dict(p=[(Z_CINTA + x + 220) * 100, (X_CINTA - (z - 6.6) - .004) * 100, t['p'][2]], gira=-90)
+        plan['recolocar'][str(actor)] = dict(p=[(Z_CINTA - (z - 6.6) - .004) * 100, (X_CINTA - (x + 220)) * 100, t['p'][2]], gira=180)
 
 
 # ------------------------------------------------------------------ menos cosas atravesadas
@@ -137,8 +161,8 @@ def raros():
 
 # ------------------------------------------------------------------ el hueco para los científicos
 # Detrás de la pared, dentro de lo que era un rincón del Nivel 0. Ver modelar_arreglos.py.
-SALA = dict(x0=31.3, x1=38.5, z0=-43.3, z1=-40.0, alto=3.2)
-VENTANA = dict(x0=32.75, x1=38.15, y0=.86, y1=2.62)
+SALA = dict(x0=31.3, x1=38.5, z0=-43.3, z1=-40.0)
+VENTANA = dict(x0=32.75, x1=38.15, y0=2.45, y1=3.85)
 
 
 def cientificos():
@@ -157,11 +181,10 @@ def datos():
     v = j['Verticalidad'][0]['campos']
     v['pozoPuente'] = dict(centro=[CORTE - QUITA / 2, -16, -111.5], tam=[142.65 - QUITA, 38, 36.2])
     j['PruebaPuente'][0]['campos']['longitud'] = round(142.6 - QUITA, 2)
-    for p in v['pasos']:
-        if p['nombre'] == 'entrar_tienda':
-            p.update(destino=[X_CINTA - .8, .05, Z_CINTA], rumbo=270)
-        elif p['nombre'] == 'salir_tienda':
-            p.update(muro=[X_CINTA, 0, Z_CINTA], normal=[-1, 0, 0], caja=dict(centro=[X_CINTA - .3, 1.15, Z_CINTA], tam=[.6, 2.3, 1]))
+    # La tienda tiene su propia lista de pasos, distinta de la del resto de salas.
+    pasos = {p['nombre']: p for c in j['Verticalidad'] for p in c['campos']['pasos']}
+    pasos['entrar_tienda'].update(destino=[X_CINTA, .05, Z_CINTA - .8], rumbo=180)
+    pasos['salir_tienda'].update(muro=[X_CINTA, 0, Z_CINTA], normal=[0, 0, -1])
     lugares = j['PanelTP'][0]['campos']['lugares']
     def queda(l):
         if l['grupo'] == 'Cosas atravesadas':
@@ -172,10 +195,10 @@ def datos():
         if l['nivel'] == 'El Puente' and l['pie'][0] > 89:
             l['pie'][0] = round(l['pie'][0] - QUITA, 2)
     i = next(i for i, l in enumerate(lugares) if l['nivel'] == 'Almacenes Lucero' and l['nombre'] == 'La entrada') + 1
-    lugares[i:i] = [dict(nivel='Almacenes Lucero', grupo='Dentro', nombre='La puerta de cinta (salida)', pie=[X_CINTA - 2.8, .003, Z_CINTA], rumbo=90, cabeceo=6),
+    lugares[i:i] = [dict(nivel='Almacenes Lucero', grupo='Dentro', nombre='La puerta de cinta (salida)', pie=[X_CINTA, .003, Z_CINTA - 3], rumbo=0, cabeceo=4),
                     dict(nivel='Almacenes Lucero', grupo='Dentro', nombre='El aparcamiento, desde dentro', pie=[-220, .003, 22.2], rumbo=180, cabeceo=-2)]
     i = next(i for i, l in enumerate(lugares) if l['grupo'] == 'Sala 0') + 1
-    lugares.insert(i, dict(nivel=lugares[i - 1]['nivel'], grupo='Sala 0', nombre='Los científicos', pie=[35.6, 0, -37.6], rumbo=180, cabeceo=0))
+    lugares.insert(i, dict(nivel=lugares[i - 1]['nivel'], grupo='Sala 0', nombre='Los científicos', pie=[35.6, 0, -36.4], rumbo=180, cabeceo=-14))
     ruta.write_text(json.dumps(j, ensure_ascii=False), encoding='utf8')
 
 

@@ -309,7 +309,7 @@ void AExplorador::Renacer()
 void AExplorador::AvanzarCiclo(float metros, bool atras)
 {
     float largo = postura == 0 ? equipo->MetrosPorVuelta() * .5f : postura == 1 ? FEquipo::ZancadaAgachado * .5f : .62f;
-    largo = U::Lerp(largo, FEscaleras::Vuelta * (corriendo ? 1 : .5f), escaleras.Peso);
+    largo = U::Lerp(largo, FEscaleras::Vuelta * (corriendo ? .75f : .5f), escaleras.Peso);
     float siguiente = cycle + (atras ? -metros : metros) / (2 * largo);
     // En las escaleras los brazos, el cabeceo y los pasos suenan al compás de los peldaños.
     if (!atras) siguiente += (U::Repeat(escaleras.Fase - siguiente + .5f, 1) - .5f) * escaleras.Peso;
@@ -378,6 +378,7 @@ void AExplorador::Actualizar(float deltaTime)
     const bool enPozo = piePozo.x >= 36 && piePozo.x <= 104 && piePozo.z >= 190 && piePozo.z <= 258;
     const bool enGaleria = piePozo.x >= -76.2f && piePozo.x < 36 && piePozo.z >= 212 && piePozo.z <= 236;
     if ((!mandosQuietos && Pulsada(EKeys::R)) || body.position.y < ((enPozo || enGaleria) ? -98.f : juego->LimiteCaida())) Renacer();
+    if (infinito.IsValid()) infinito->Ajustar(*this);
     if (!Trepando() && !mandosQuietos)
     {
         rumbo = rumbo * Q::Euler(0, EjeRatonX() * sens, 0);
@@ -411,8 +412,8 @@ void AExplorador::Actualizar(float deltaTime)
     float speed = corre ? U::Lerp(Velocidades[0], 4.5f, U::Clamp01(estamina / .15f)) : Velocidades[postura];
     mostrar = U::MoveTowards(mostrar, (estamina < .999f || corre) ? 1.f : 0.f, dt * (estamina < .999f || corre ? 4 : .8f));
     V3 old = body.position;
-    // En las escaleras se va al ritmo de los peldaños.
-    if (!enAire) speed = U::Lerp(speed, FMath::Min(speed, corre ? 1.6f : escaleras.Sube ? .72f : .82f), escaleras.Peso);
+    // Se baja al mismo paso que se anda y se sube casi igual; corriendo, algo menos que en llano.
+    if (!enAire) speed = U::Lerp(speed, FMath::Min(speed, corre ? 3.3f : escaleras.Sube ? 1.6f : Velocidades[0]), escaleras.Peso);
     AvanzarSalto(dt, mueve ? speed : 0);
     // En el aire se conserva el impulso del despegue.
     if (enAire) speed = FMath::Max(speed, velocidadSalto);

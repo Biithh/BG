@@ -95,10 +95,17 @@ def side_rooms():
     box('Exterior',104.15,224,28,.3,68,120,palido)
     box('Exterior',35.85,224,28,.3,3,25)
     box('Exterior',35.85,224,0,.3,3,89)
+    # La luz viene de arriba: una cuadrícula de fluorescentes cubre el techo del hueco.
+    for i in range(8):
+        for j in range(8):
+            real=i%2==j%2==0
+            fixture(49+6*i,203+6*j,28,16000 if real else 0,34,color=OLIVA,**({} if real else dict(luz=0)))
     import random
     rng=random.Random(301)
     for level in range(-23,7):
         y=level*4
+        # Y va a menos hacia el fondo, donde queda algo más de un tercio.
+        brillo=.36+.64*((level+23)/29)**1.3
         for side in range(4):
             sign=1 if side<2 else -1
             def pos(u,r):
@@ -122,11 +129,11 @@ def side_rooms():
                 piece('FondoCuarto',mid+rng.choice([-1,1])*.86,31.2,y+3.6,4.28,.16,3.6,palido)
                 # Fluorescentes en todo el techo, como en una oficina: una luz por cuarto y tres paneles.
                 if rng.random() < .93:
-                    fixture(*pos(mid,27.4),y+3.6,rng.choice([14000,15500,16500]),7.5,color=OLIVA)
+                    fixture(*pos(mid,27.4),y+3.6,round(rng.choice([6200,7000,7600])*brillo),7.5,color=OLIVA)
                     for u,r in ((mid-1.8,29.9),(mid+1.8,29.9)):
                         fixture(*pos(u,r),y+3.6,0,1,luz=0)
             for u in ((-21,9) if level%2 else (-9,21)):
-                fixture(*pos(u,32.6),y+3.6,9000,7,color=OLIVA)
+                fixture(*pos(u,32.6),y+3.6,round(4300*brillo),7,color=OLIVA)
     # Esquina noroeste. El tramo de la derecha baja y el izquierdo sube.
     for floor in range(-23,7):
         y=4*floor
@@ -150,7 +157,7 @@ def side_rooms():
         fixture(40.5,249.8,y+3.6,2400,5.5)
         # Luz de referencia en cada esquina, incluso en las plantas oscuras.
         for x,z in [(45,247),(95,247),(95,201),(45,201)]:
-            light(x,z,y+2.7,5200,9)
+            light(x,z,y+2.7,2600*(.36+.64*((floor+23)/29)**1.3),9)
     for x,z in [(50,204),(90,244),(50,244),(90,204),(70,224)]:
         light(x,z,-86,6400,19)
     light(40,224,2.8,2100,5)
@@ -243,7 +250,7 @@ def register():
                              ('Fondo del Pozo',[49,-92,244],135,-42),
                              ('Cima del Pozo',[45.2,24,233],110,35),
                              ('Pasillo del fondo',[47,-92,224],-90,0),
-                             ('Sala de tabiques',[16,-92,224],-90,0),
+                             ('Mirador del vacio',[18,6,242],-135,12),
                              ('Nave de vigas',[-26,-92,224],-90,-4),
                              ('Escalera de regreso',[-67,-92,222.5],-90,-10),
                              ('Sala de columnas',[-37,0,224],-90,0),

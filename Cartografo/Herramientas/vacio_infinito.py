@@ -191,7 +191,7 @@ def trazar():
 
 
 def datos(red):
-    per, ciegas, cero, lamparas = [], [], [], []
+    per, ciegas, cero, lamparas, lamparas_ciegas = [], [], [], [], []
     def caja(lista, m, x, z, top, w, d, h):
         lista.append([m] + [round(float(v), 4) for v in (x, z, top, w, d, h)])
     def losa(lista, x, z, y, w, d):
@@ -209,10 +209,9 @@ def datos(red):
     base = -6
     for x, z, w, d in PILARES:
         caja(per, PAPEL, x, z, base + P, w, d, P)
-    # Paredes: enteras en las copias y con las cuatro puertas en la planta de verdad.
+    # Paredes con sus cuatro puertas. En la planta de verdad dan a los pasillos del mapa; en las copias, a unos
+    # iguales y ciegos al fondo: así todas las plantas son la misma y no se nota en cuál se está.
     for s in (-1, 1):
-        caja(ciegas, PAPEL, 24.2 * s, 224, base + P, .4, 48.8, P)
-        caja(ciegas, PAPEL, 0, 224 + 24.2 * s, base + P, 48, .4, P)
         for k in (-1, 1):
             caja(cero, PAPEL, 24.2 * s, 224 + k * 12.95, base + P, .4, 22.9, P)
             caja(cero, PAPEL, k * 12.75, 224 + 24.2 * s, base + P, 22.5, .4, P)
@@ -222,6 +221,17 @@ def datos(red):
         caja(cero, PAPEL, 0, 224 + 24.2 * s, -.435, 3, .4, -.435 - base)
         losa(cero, 21.95 * s, 224, 0, 4.9, 3)
         losa(cero, 0, 224 + 21.95 * s, 0, 3, 4.9)
+        losa(ciegas, 30.05 * s, 224, 0, 11.3, 3)
+        caja(ciegas, CREMA, 30.05 * s, 224, 3.3, 11.3, 3, .3)
+        caja(ciegas, PAPEL, 35.6 * s, 224, 3, .2, 3, 3)
+        losa(ciegas, 0, 224 + 27 * s, 0, 3, 5.2)
+        caja(ciegas, CREMA, 0, 224 + 27 * s, 3.3, 3, 5.2, .3)
+        caja(ciegas, PAPEL, 0, 224 + 29.75 * s, 3, 3, .3, 3)
+        for k in (-1, 1):
+            caja(ciegas, PAPEL, 30.05 * s, 224 + k * 1.65, 3, 11.3, .3, 3)
+            caja(ciegas, PAPEL, 1.65 * k, 224 + 27 * s, 3, .3, 5.2, 3)
+        lamparas_ciegas += [[26 * s, 224, 3, 1550, 4], [34 * s, 224, 3, 1550, 4], [0, 224 + 27 * s, 3, 1450, 4]]
+    ciegas += cero
     # Un fluorescente bajo parte de las plataformas: ilumina la de debajo y nunca llega a todo.
     por_celda = defaultdict(list)
     for n in sorted(red.nodos):
@@ -230,7 +240,7 @@ def datos(red):
         for i, (x, z, h) in enumerate(ns):
             if (x // 9 + z // 9 + i) % 3 != 1:
                 lamparas.append([x, z, round(h - .435, 3), 5200, 13])
-    return dict(x=0, z=224, periodo=P, base=base, materiales=MATERIALES, periodicas=per, ciegas=ciegas, cero=cero, lamparas=lamparas)
+    return dict(x=0, z=224, periodo=P, base=base, materiales=MATERIALES, periodicas=per, ciegas=ciegas, cero=cero, lamparas=lamparas, lamparas_ciegas=lamparas_ciegas)
 
 
 def comprobar(red):
