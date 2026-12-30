@@ -1,0 +1,117 @@
+# Cartógrafo en Unreal 5.7
+
+Traslado del juego de Unity (`../BG`) a Unreal. El proyecto de Unity no se modifica.
+
+## Jugar
+
+`Probar.bat`, o directamente `Build/Windows/Cartografo.exe`. Alt+F4 cierra.
+
+| Tecla | Acción |
+|---|---|
+| WASD, ratón | caminar y mirar |
+| Mayús izquierda | correr |
+| Espacio | saltar y trepar |
+| C / Z | agacharse / tumbarse |
+| E | abrir puertas |
+| F | linterna |
+| V (mantener) | vista en tercera persona |
+| F9 | panel de teletransporte |
+| F8 | reiniciar las misiones |
+| R | volver a la entrada |
+| Esc | pausa |
+
+## Qué está trasladado
+
+Mapa del Nivel 0 con sus muebles y materiales, luminarias con apagados, placas sueltas, puertas, sonido,
+linterna, cuerpo y animaciones, trepar y saltar, tableta de misiones, panel F9, Las Fosas y El Atrio,
+puente, tienda, escalera sin fin e iluminación Lumen con trazado de rayos.
+
+Lo que en Unity seguía pendiente de aprobación (los bloques de salas) no se ha trasladado.
+
+## Cambiar el código y volver a generar el ejecutable
+
+Con el juego y el editor cerrados, desde esta carpeta:
+
+    "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\Build.bat" CartografoEditor Win64 Development -Project="%CD%\Cartografo.uproject"
+    "C:\Program Files\Epic Games\UE_5.7\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%CD%\Cartografo.uproject" -noP4 -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory="%CD%\Build"
+
+El ejecutable se genera siempre encima de `Build/Windows`.
+
+## Volver a traer la escena desde Unity
+
+1. `Herramientas/unity/ExportarEscena.cs` exporta la escena desde una copia del proyecto (`_copia_unity`).
+2. `python Herramientas/convertir_escena.py` la traduce a `Fuente/ue` y `Content/Datos`.
+3. `UnrealEditor.exe <ruta>/Cartografo.uproject -ExecCmds="py <ruta>/Herramientas/todo.py"` monta el nivel,
+   los sonidos y los materiales.
+
+`/Game/Nivel0` y `/Game/BG` son generados: no poner ahí nada hecho a mano.
+
+## Música
+
+"The Lobby", de juanjo_sound (Backrooms Vol. 1, gratuito), suena en bucle en el Nivel 0 y se apaga al salir.
+El archivo está en `Fuente/Musica`, junto a su licencia: se puede usar en el juego, pero no repartir suelto.
+La importa `Herramientas/importar_audio.py`; el volumen y las zonas están en `SonidoNivel0.cpp`.
+El resto del pack está en Descargas.
+
+## Pisadas
+
+Andar, correr, agachado, tumbado, impulso y aterrizaje tienen sus propios sonidos (`Fuente/Pasos`), hechos
+con grabaciones CC0 de Kenney mediante `Herramientas/hacer_pisadas.py` (con el Python de Blender) e
+importados con `Herramientas/importar_audio.py`. Los volúmenes están en `SonidoNivel0.cpp`.
+
+## Paredes del Nivel 0
+
+Papel clásico de flechas y, al acercarse a las piscinas, humedad que sube desde el suelo (empieza a 30 m,
+completa a 6 m). Las texturas salen de `Herramientas/texturas_papel.py` y el material de `papel_nivel0` en
+`Herramientas/montar_escena.py`; `Herramientas/aplicar_papel.py` lo pone sin rehacer la escena.
+En Git Bash hay que usar `MSYS_NO_PATHCONV=1` para lanzar el editor con `/Game/...`.
+
+## Pruebas automáticas
+
+    UnrealEditor.exe <ruta>\Cartografo.uproject /Game/Nivel0/Nivel0 -game -windowed -prueba=<nombre> -benchmark -fps=30
+
+`andar`, `puertas`, `trepar`, `aparte` (pasos, portales, pozos y escalera sin fin), `interfaz` (panel F9 y
+misiones), `apagado`, `lugares`, `vistas` y `fps` (sin `-benchmark`). El informe y las capturas quedan en
+`Saved/pruebas` (con el ejecutable, en `Build/Windows/Cartografo/Saved/pruebas`).
+
+## Fluidez medida (26/12/2026, RTX 4060 Ti, 1080p, ejecutable)
+
+Mirando al frente en nueve sitios: de 77 a 111 imágenes por segundo de media; el 1 % peor, de 47 a 59.
+El cuerpo (101.000 vértices) se deforma en el procesador, unos 9 ms, y solo mientras se ve. Por eso al mirar
+hacia abajo o en tercera persona la fluidez baja. Pasar esa deformación a la tarjeta lo resolvería.
+
+## Nivel 0 · Escaleras sin destino
+
+Acceso por el final de Zigzag en El Atrio o desde F9 > Nivel 0 > Escaleras sin destino.
+El pasillo de entrada permite volver a Zigzag. El del extremo opuesto conserva la salida
+al Nivel 0 que antes había al final de Zigzag. Desde el fondo hay cuatro subidas.
+
+Si se vuelve a importar la escena, después de todo.py y con el editor cerrado, ejecutar
+en la raíz del proyecto desde PowerShell antes de empaquetar:
+
+    & "C:\Program Files\Epic Games\UE_5.7\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$pwd\Cartografo.uproject" -nullrhi -run=pythonscript "-script=$pwd\Herramientas\escaleras_vacio.py"
+
+El script sustituye los actores SalaVacio, guarda el nivel y actualiza Datos/juego.json.
+Comprobar el resultado en Saved/vacio.ok.
+
+### Salidas laterales
+
+Mirando desde la entrada de las escaleras, tomar la pasarela a altura cero en el centro
+de la pared derecha para llegar a El Pozo o la izquierda para llegar a la sala de columnas.
+Ambas conexiones se recorren andando. F9 permite entrar directamente en cualquiera de ellas.
+Las 30 plantas se conectan por la escalera de la esquina noroeste. Desde la entrada
+del Pozo, seguir el borde izquierdo y girar a la izquierda tras el último tabique.
+El tramo derecho baja y el izquierdo sube. El fondo es transitable a -92 m y la planta
+superior queda a +24 m. F9 incluye la bajada, el fondo y la cima.
+La prueba aparte recorre los dos pasillos y las 29 conexiones en ambos sentidos.
+
+### Galería del fondo
+
+Desde el suelo de El Pozo, la abertura iluminada en el centro de la pared oeste lleva
+al pasillo inferior. Atraviesa la sala de tabiques y la nave de vigas hasta la escalera
+de regreso. Tras 23 pisos desemboca en la sala de columnas, a la altura de entrada.
+El recorrido es continuo. F9 incluye cuatro puntos para revisarlo por separado.
+Las zonas nuevas usan la luminaria de cuatro tubos de Mapa22. El generador
+reemplaza las entradas vacio de Content/Datos/luminarias.json sin duplicarlas.
+El campo fallo controla los cinco parpadeos locales de los tubos y su luz rectangular.
+Los descansillos conservan luz estable.

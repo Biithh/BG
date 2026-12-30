@@ -1,0 +1,22 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+_copia_unity/
+Build/
+Fuente/escena/
+# Música de juanjo_sound: su licencia no permite repartirla suelta.
+Fuente/Musica/*.wav
+Content/BG/Audio/Musica_*
+
+# Otras compilaciones, cachés y vistas previas sueltas
+BuildPrueba/
+BuildLucero/
+__pycache__/
+*.pyc
+.vs/
+*.sln
+/*.png
+/*.mp4
+/*.wav
+/Ejemplo_pasos/
