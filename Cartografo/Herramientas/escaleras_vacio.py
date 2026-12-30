@@ -64,7 +64,8 @@ def hall():
         for k in (-1,1):
             box('Pasillo',1.65*k,z,3,.3,5.2,3)
         box('Pasillo',0,z,3.3,3,5.2,.3,cream)
-        box('Pasillo',0,224+29.75*s,3,3,.3,3)
+        if s>0:
+            box('Pasillo',0,224+29.75*s,3,3,.3,3)      # por el sur se llega andando desde el Atrio
         fixture(0,z,3,1450,4)
 
 def side_rooms():
@@ -258,12 +259,6 @@ def register():
                              ('Pasarela alta',[9,6,224],-115,14)]:
         places.insert(i,dict(nombre=name,pie=p,rumbo=yaw,cabeceo=pitch,nivel='Nivel 0',grupo=group))
         i+=1
-    steps=j['Verticalidad'][0]['campos']['pasos']
-    zig=next(s for s in steps if s['nombre']=='zigzag')
-    if not any(s['nombre']=='vacio_salida' for s in steps):
-        for n,z,dest in [('salida',253,zig['destino']),('volver',195,[21.6,.05,137])]:
-            steps.append(dict(zig,nombre='vacio_'+n,caja=dict(centro=[0,1.15,z],tam=[3,2.3,1]),destino=dest,rumbo=180))
-        zig.update(destino=[0,.05,197],rumbo=0)
     file.write_text(json.dumps(j,ensure_ascii=False),encoding='utf8')
 
 try:

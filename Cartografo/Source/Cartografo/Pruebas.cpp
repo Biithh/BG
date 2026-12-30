@@ -1,10 +1,11 @@
-// Pruebas automáticas: -prueba=lugares|andar|puertas|vistas. Deja un informe y capturas en Saved/pruebas y sale.
+// Pruebas automáticas: -prueba=lugares|andar|puertas|mapa|aparte|trepar|interfaz|apagado|fps|vistas. Deja un informe y capturas en Saved/pruebas y sale.
 #include "Explorador.h"
 #include "Juego.h"
 #include "Puerta.h"
 #include "Equipo.h"
 #include "Fisica.h"
 #include "Misc/FileHelper.h"
+#include "Algo/Reverse.h"
 #include "Misc/Paths.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
@@ -638,6 +639,83 @@ void AExplorador::Prueba(float dt)
                     int hay = 0, miran = 0;
                     for (TActorIterator<ACientificos> it(GetWorld()); it; ++it) { hay = it->Hay(); miran = it->Miran; }
                     Apunta(hay == 3 && miran == 3, FString::Printf(TEXT("científicos desde x %.0f: miran %d de %d"), x, miran, hay));
+                });
+            }
+        }
+        else if (que == TEXT("mapa"))
+        {
+            // Los pasillos que sustituyen a los teletransportes: andando de punta a punta, ida y vuelta.
+            Esperar(1);
+            Hacer([this, Apunta]()
+            {
+                struct FRuta { FString Key; TArray<FVector2D> Value; };
+                const TArray<FRuta> rutas = {
+                    { TEXT("pasillo oeste al Nivel 0"), { { -1.6, 125.2 }, { -8.4, 125.2 }, { -8.4, 104.6 } } },
+                    { TEXT("pasillo este al Nivel 0"), { { 22, 122 }, { 27.6, 122 }, { 27.6, 104.6 } } },
+                    { TEXT("pasillo este hacia el norte"), { { 27.6, 122 }, { 27.6, 140 } } },
+                    { TEXT("del zigzag al vacío"), { { 21.6, 134 }, { 21.6, 140 }, { 27.6, 140 }, { 27.6, 148.6 }, { 33, 148.6 }, { 33, 163.5 }, { 29.1, 165.5 }, { 29.1, 183.6 }, { 0, 183.6 }, { 0, 206 } } },
+                    { TEXT("de Las Fosas al vestíbulo"), { { 9.9, 176.4 }, { 9.9, 183.6 }, { 0, 183.6 } } } };
+                for (const FRuta& r : rutas)
+                    for (int vuelta = 0; vuelta < 2; vuelta++)
+                    {
+                        TArray<FVector2D> p = r.Value;
+                        if (vuelta) Algo::Reverse(p);
+                        FControlador c;
+                        c.mundo = GetWorld();
+                        c.propio = this;
+                        c.position = V3(p[0].X, .06f, p[0].Y);
+                        bool bien = true;
+                        for (int k = 1; k < p.Num() && bien; k++)
+                        {
+                            for (int i = 0; i < 1500; i++)
+                            {
+                                const V3 d(p[k].X - c.position.x, 0, p[k].Y - c.position.z);
+                                c.Move((d.magnitude() > .05f ? d.normalized() * .05f : d) + V3::down() * .05f, 1.f / 60);
+                                if (d.magnitude() < .02f) break;
+                            }
+                            bien = c.isGrounded && FMath::Abs(c.position.y) < .1f && FVector2D(c.position.x - p[k].X, c.position.z - p[k].Y).Size() < .1f;
+                        }
+                        Apunta(bien, FString::Printf(TEXT("%s%s: queda en %.2f %.2f %.2f"), *r.Key, vuelta ? TEXT(", de vuelta") : TEXT(""), c.position.x, c.position.y, c.position.z));
+                    }
+            });
+            // La puerta de Las Fosas: se abre y se sigue andando.
+            Hacer([this, Ir]()
+            {
+                Ir(V3(9.9f, 0, 139), 0, 0);
+                for (const TUniquePtr<FPuerta>& p : juego->puertas) if ((p->Centro() - V3(9.9f, 1.1f, 141)).magnitude() < 1) p->Accionar(V3(9.9f, 1.6f, 139));
+            });
+            Esperar(1.6f);
+            Mantener(2.2f, { EKeys::W });
+            Hacer([this, Apunta]() { Apunta(body.position.z > 141.8f && body.position.z < 146 && FMath::Abs(body.position.x - 9.9f) < 1, FString::Printf(TEXT("cruzar la puerta de Las Fosas: %.2f %.2f %.2f"), body.position.x, body.position.y, body.position.z)); });
+            Foto(TEXT("fosas"), 2);
+            // Volar: sin cansarse, a través de la pared, y al volver a andar se pisa suelo.
+            TSharedRef<V3> antes = MakeShared<V3>();
+            Hacer([this, Ir, antes]() { Ir(V3(12, 0, 108), 90, 0); *antes = body.position; });
+            Esperar(.5f);
+            Mantener(0, {}, { EKeys::F10 });
+            Mantener(1, { EKeys::W, EKeys::LeftShift });
+            Hacer([this, Apunta, antes]() { Apunta(Volando() && body.position.x - antes->x > 25 && estamina > .999f, FString::Printf(TEXT("volar: %.1f m en un segundo a través de la pared, estamina %.2f"), body.position.x - antes->x, estamina)); });
+            Mantener(1, { EKeys::SpaceBar });
+            Hacer([this, Apunta]() { Apunta(body.position.y > 8, FString::Printf(TEXT("volar hacia arriba: %.1f m"), body.position.y)); });
+            Mantener(0, {}, { EKeys::F10 });
+            Esperar(1);
+            Hacer([this, Apunta]() { Apunta(!Volando() && body.isGrounded, FString::Printf(TEXT("volver a andar: en %.1f %.1f %.1f, suelo %d"), body.position.x, body.position.y, body.position.z, body.isGrounded ? 1 : 0)); });
+            // Las puertas cerradas: sale el aviso, se empuja y no se pasa.
+            for (int i = 0; i < cerradas.Num(); i++)
+            {
+                const FCerrada p = cerradas[i];
+                TSharedRef<bool> aviso = MakeShared<bool>(false);
+                const float yaw = FMath::Atan2(-p.normal.x, -p.normal.z) * U::Rad2Deg;
+                Hacer([Ir, p, yaw]() { Ir(p.centro + p.normal * .95f - V3::up() * 1.08f, yaw, 8); });
+                Esperar(.4f);
+                Hacer([this, aviso]() { *aviso = cerrada >= 0; });
+                Mantener(0, {}, { EKeys::E });
+                if (i % 5 == 0 || i == 19) Foto(FString::Printf(TEXT("cerrada_%02d"), i), .3f);
+                Mantener(.9f, { EKeys::W });
+                Hacer([this, Apunta, p, i, aviso]()
+                {
+                    const float d = U::Dot(body.position - p.centro, p.normal);
+                    Apunta(*aviso && d > .1f && d < .7f && body.isGrounded, FString::Printf(TEXT("puerta cerrada %d (%.1f %.1f): aviso %d, se para a %.2f m"), i, p.centro.x, p.centro.z, *aviso ? 1 : 0, d));
                 });
             }
         }

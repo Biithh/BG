@@ -280,7 +280,7 @@ void AInfinito::MontarVacio()
 // al motor que la cámara anterior también estaba allí; la imagen sigue siendo la misma, sin corte ni parpadeo.
 void AInfinito::Ajustar(AExplorador& yo)
 {
-    if (durmiendo || yo.Trepando()) return;
+    if (durmiendo || yo.Trepando() || yo.Volando()) return;
     for (const FColumna* c : { &caracol, &vacio })
     {
         const V3 p = yo.body.position;
@@ -336,7 +336,7 @@ void AInfinito::Caida(AExplorador& yo, float dt)
     const V3 p = yo.body.position;
     const bool zona = EnPozo(p) || EnVacio(p);
     const float baja = -yo.body.velocity.y;
-    const bool aire = zona && !yo.suspendido && !yo.body.isGrounded && baja > 5;
+    const bool aire = zona && !yo.suspendido && !yo.Volando() && !yo.body.isGrounded && baja > 5;
     if (aire && !cayendo) { desde = p.y; viento->SetVolumeMultiplier(.01f); viento->Play(); }
     cayendo = aire;
     if (cayendo)

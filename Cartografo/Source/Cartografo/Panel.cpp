@@ -74,7 +74,12 @@ void FPanel::Dibujar(AExplorador& yo, APantalla& p)
     p.Texto(x + 12, 40, TEXT("F9 o Esc cierran. La rueda desplaza la lista."));
     if (actual >= 0) p.Texto(x + 12, 56, TEXT("Último: ") + Campo(actual, TEXT("nombre")));
 
-    const float arriba = 76, abajo = 10 + alto - 8;
+    if (p.Boton(x + 12, 76, Ancho - 24, 30, yo.Volando() ? TEXT("[x] Volar y atravesar paredes  (F10)") : TEXT("[  ] Volar y atravesar paredes  (F10)")))
+    {
+        yo.Volar(!yo.Volando());
+        if (yo.Volando()) { Cerrar(yo); return; }
+    }
+    const float arriba = 114, abajo = 10 + alto - 8;
     float total = 0;
     for (const FFila& f : filas) total += f.alto;
     if (const APlayerController* pc = Cast<APlayerController>(yo.GetController()))

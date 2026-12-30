@@ -106,7 +106,7 @@ void AAparte::Alumbrar(const V3& p)
         UAudioComponent* s = zumbidos[k];
         if (k >= cerca.Num()) { if (s->IsPlaying()) s->Stop(); continue; }
         s->SetWorldLocation(U::A(lamparas[cerca[k].Value]));
-        s->SetVolumeMultiplier(.1f);
+        s->SetVolumeMultiplier(.02f);
         if (!s->IsPlaying()) s->Play(FMath::FRandRange(0.f, 3.f));
     }
 }
@@ -258,7 +258,7 @@ void AAparte::Tick(float dt)
     {
         negro = U::MoveTowards(negro, 0, dt / (Fundido * 2.5f));
         const V3 cuerpo = p + V3::up() * .9f;
-        for (int i = 0; i < pasos.Num(); i++)
+        for (int i = 0; i < pasos.Num() && !yo->Volando(); i++)
         {
             const FPasoSala& s = pasos[i];
             if (!s.atraviesa)
@@ -267,7 +267,7 @@ void AAparte::Tick(float dt)
             }
             else if (Delante(*yo, s)) { candidato = i; break; }
         }
-        if (!cerrando && !yo->Trepando() && p.y < -2.2f)
+        if (!cerrando && !yo->Volando() && !yo->Trepando() && p.y < -2.2f)
         {
             bool cae = false;
             for (const TPair<V3, V3>& b : pozos) if (EnPlanta(b, p)) { Caer(*yo, -64); cae = true; break; }

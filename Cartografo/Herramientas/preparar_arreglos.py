@@ -19,7 +19,7 @@ FUENTE = RAIZ / 'Fuente' / 'ue'
 E = glb.Leer(FUENTE / 'escena.glb')
 M = json.loads((FUENTE / 'montaje.json').read_text(encoding='utf8'))
 A = {a['id']: a for a in M['actores']}
-hechas, plan = {}, dict(mallas={}, colision={}, quitar=[], recolocar={}, cajas_mover=[], cajas=[])
+hechas, plan = {}, dict(mallas={}, colision={}, quitar=[], recolocar={}, cajas_mover=[], cajas=[], cajas_quitar=[], materiales={}, sin_horno=[], sueltas={}, poner=[], puertas=[])
 
 
 def matriz(t):
@@ -38,15 +38,18 @@ def cambiar(actor, malla, f, colision=False):
     m, d = matriz(A[actor]['t'])
     inversa = np.linalg.inv(m)
     partes = []
-    for p in E.malla(malla):
-        antes = len(p['tri'])
+    nombre = ('C%d' if colision else 'A%d') % actor
+    if actor in plan['quitar'] and not colision:
+        return
+    for p in hechas.get(nombre) or E.malla(malla):          # si ya se había cambiado, se sigue desde ahí
         q = f(glb.mover(p, m, d))
         if q is not None and len(q['tri']):
             partes.append(glb.mover(glb.limpiar(q), inversa, -inversa @ d))
-    nombre = ('C%d' if colision else 'A%d') % actor
     if not partes:
         assert not colision
         plan['quitar'].append(actor)
+        plan['mallas'].pop(str(actor), None)
+        hechas.pop(nombre, None)
         return
     hechas[nombre] = partes
     plan['colision' if colision else 'mallas'][str(actor)] = nombre
@@ -148,8 +151,7 @@ def tienda():
 
 
 # ------------------------------------------------------------------ menos cosas atravesadas
-QUEDAN = ('Sofá hundido 1', 'Silla en la pared 2', 'Cama en la pared 2', 'Estantería en la pared 2', 'Escritorio tragado 1',
-          'Sillas fundidas 2', 'Teles en el suelo 1', 'Sillas en el techo 2')
+QUEDAN = ('Silla en la pared 2', 'Cama en la pared 2', 'Estantería en la pared 2')
 
 
 def raros():
@@ -208,6 +210,8 @@ if __name__ == '__main__':
     raros()
     cientificos()
     datos()
+    import ordenar_mapa
+    ordenar_mapa.todo(plan, hechas)
     glb.escribir(FUENTE / 'arreglos.glb', hechas)
     (FUENTE / 'arreglos.json').write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding='utf8')
     print(len(hechas), 'mallas;', len(plan['quitar']), 'grupos fuera;', len(plan['cajas_mover']), 'cajas movidas')

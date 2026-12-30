@@ -318,7 +318,7 @@ void ALamparas::Tick(float dt)
         const FVector donde = U::A(l.p);
         z->SetWorldLocation(donde);
         chispas[k]->SetWorldLocation(donde);
-        z->SetVolumeMultiplier(FMath::Max(.0001f, .16f * (l.grupo ? factor[l.grupo - 1] : 1) * l.potencia));
+        z->SetVolumeMultiplier(FMath::Max(.0001f, .03f * (l.grupo ? factor[l.grupo - 1] : 1) * l.potencia));
         if (!z->IsPlaying()) z->Play(FMath::FRandRange(0.f, 3.f));
         if (l.grupo && canal[l.grupo - 1] < 0) canal[l.grupo - 1] = k;
     }
@@ -337,11 +337,11 @@ void ALamparas::Tick(float dt)
             if (da)
             {
                 chispas[k]->SetPitchMultiplier(FMath::FRandRange(.9f, 1.1f));
-                chispas[k]->SetVolumeMultiplier(.21f);
+                chispas[k]->SetVolumeMultiplier(.07f);
                 chispas[k]->Play();
             }
             else if (fase >= Tramos(i)[Tramos(i).Num() - 4].b)
-                juego->SonarEn(TEXT("ApagadoTubo"), lamparas[sonando[k]].p, .24f, 1, 11, FMath::FRandRange(.95f, 1.05f));
+                juego->SonarEn(TEXT("ApagadoTubo"), lamparas[sonando[k]].p, .08f, 1, 11, FMath::FRandRange(.95f, 1.05f));
         }
     }
 }

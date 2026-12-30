@@ -16,7 +16,8 @@ que queda descartado; lo que se dice abajo de traer la escena desde Unity es sol
 | E | abrir puertas |
 | F | linterna |
 | V (mantener) | vista en tercera persona |
-| F9 | panel de teletransporte |
+| F9 | panel de teletransporte y modo volar |
+| F10 | volar: WASD hacia donde se mira, Espacio sube, C baja, Mayús más rápido; atraviesa paredes y no cansa |
 | F8 | reiniciar las misiones |
 | R | volver a la entrada |
 | Esc | pausa |
@@ -71,7 +72,7 @@ En Git Bash hay que usar `MSYS_NO_PATHCONV=1` para lanzar el editor con `/Game/.
 
     UnrealEditor.exe <ruta>\Cartografo.uproject /Game/Nivel0/Nivel0 -game -windowed -prueba=<nombre> -benchmark -fps=30
 
-`andar`, `puertas`, `trepar`, `aparte` (pasos, portales, pozos y escalera sin fin), `interfaz` (panel F9 y
+`andar`, `puertas`, `mapa` (pasillos nuevos, volar y puertas cerradas), `trepar`, `aparte` (portales, pozos y escalera sin fin), `interfaz` (panel F9 y
 misiones), `apagado`, `lugares`, `vistas` y `fps` (sin `-benchmark`). El informe y las capturas quedan en
 `Saved/pruebas` (con el ejecutable, en `Build/Windows/Cartografo/Saved/pruebas`).
 
@@ -84,8 +85,8 @@ hacia abajo o en tercera persona la fluidez baja. Pasar esa deformación a la ta
 ## Nivel 0 · Escaleras sin destino
 
 Acceso por el final de Zigzag en El Atrio o desde F9 > Nivel 0 > Escaleras sin destino.
-El pasillo de entrada permite volver a Zigzag. El del extremo opuesto conserva la salida
-al Nivel 0 que antes había al final de Zigzag. Desde el fondo hay cuatro subidas.
+Se llega andando, por el pasillo que rodea Las Fosas. En el extremo opuesto hay una puerta cerrada.
+Desde el fondo hay cuatro subidas.
 
 Si se vuelve a importar la escena, después de todo.py y con el editor cerrado, ejecutar
 en la raíz del proyecto desde PowerShell antes de empaquetar:
@@ -139,6 +140,21 @@ vuelta, `Ajustar` lo mueve un número entero de vueltas junto con la cámara y l
 Los científicos salen de `civiles.py`: cuerpos escaneados de Renderpeople, exportados con `exportar_civiles.py` a
 `Fuente/civiles`. Su licencia no permite redistribuirlos y por eso `Fuente` no se sube al repositorio.
 La puerta de cinta azul de la tienda está en la pared del fondo (`X_CINTA`, `Z_CINTA` en `preparar_arreglos.py`).
+
+### Tercera ronda: `ordenar_mapa.py`
+
+Lo llama `preparar_arreglos.py` y parte siempre de los datos originales, así que se puede repetir.
+
+- Luces: todas las luminarias con la misma orientación y tamaño (`YAW`, `ESC`), también las del Atrio y Las Fosas, que
+  eran un dibujo. Las posiciones de partida quedan en `Fuente/ue/luminarias_base.json`.
+- Lámparas rotas: 14, a 25 m o más unas de otras y cada una distinta (`rotas`); las modela `modelar_muebles.py`.
+- Pasillos de verdad en lugar de los nueve pasos con fundido (`conexiones`). Las Fosas se han trasladado justo detrás de
+  su puerta. Solo queda el portal de cinta azul de la tienda.
+- Sillas y muebles (`muebles`): ninguno se coloca si toca otro o una pared. Salas del Atrio en `salas_atrio`.
+- Puertas que no se abren (`cierres`): van en `PuertasCerradas` de `juego.json`.
+
+`python Herramientas/comprobar_mapa.py` repasa orientación de luces, separación de las rotas y muebles que se tocan.
+La primera vez hay que ejecutar los pasos 1 y 2 y otra vez el 1, para que tenga las medidas de las sillas nuevas.
 
 ## Si no compila
 

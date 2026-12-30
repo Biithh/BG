@@ -80,6 +80,9 @@ void AExplorador::BeginPlay()
     if (!misiones->Cargar(*this, juego->prueba ? TEXT("misiones_prueba.json") : TEXT("misiones_Nivel0.json"))) misiones.Reset();
     tablero = MakeUnique<FTablero>();
     if (!tablero->Preparar(*this)) tablero.Reset();
+    for (const TSharedPtr<FJsonObject>& g : juego->Componentes(TEXT("PuertasCerradas")))
+        for (const TSharedPtr<FJsonValue>& v : J::O(g, TEXT("campos"))->GetArrayField(TEXT("puertas")))
+            cerradas.Add({ J::V(v->AsObject(), TEXT("centro")), J::V(v->AsObject(), TEXT("normal")) });
     escaleras.Reiniciar(body.position.y);
     Pausa(false);
     Despues(0);
@@ -178,6 +181,91 @@ FPuerta* AExplorador::MirarPuerta()
         if (!Fisica::Raycast(GetWorld(), t, delta, delta.magnitude(), block) || block.Id() == p->id) return p.Get();
     }
     return nullptr;
+}
+
+// Las que están cerradas con llave: la manilla cede un poco y nada más.
+void AExplorador::MirarCerrada()
+{
+    cerrada = -1;
+    if (enfocada || Trepando() || mandosQuietos) return;
+    const V3 t = OjosMundo(), delante = MiradaMundo() * V3::forward();
+    for (int i = 0; i < cerradas.Num(); i++)
+    {
+        const V3 d = cerradas[i].centro - t;
+        const float frente = U::Dot(d, cerradas[i].normal);
+        if (d.sqrMagnitude() > 9 || frente > -.05f || frente < -1.6f) continue;
+        const float k = U::Dot(delante, cerradas[i].normal);
+        if (k > -.2f) continue;
+        const V3 toca = delante * (frente / k) - d;           // dónde cae la mirada en el plano de la hoja
+        if (FMath::Abs(toca.y) < 1.1f && FVector2D(toca.x, toca.z).Size() < .62f) { cerrada = i; break; }
+    }
+    if (cerrada < 0 || !Pulsada(EKeys::E)) return;
+    avisoCerrada = 1.6f;
+    juego->SonarEn(TEXT("Pestillo"), cerradas[cerrada].centro, .7f, 1, 9, FMath::FRandRange(.82f, .9f));
+}
+
+// ---------------------------------------------------------------- volar
+bool AExplorador::Cabe(const V3& pies) const
+{
+    FCollisionObjectQueryParams que;
+    que.AddObjectTypesToQuery(ECC_WorldStatic);
+    que.AddObjectTypesToQuery(ECC_WorldDynamic);
+    FCollisionQueryParams sin;
+    sin.AddIgnoredActor(this);
+    return !GetWorld()->OverlapAnyTestByObjectType(U::A(pies + V3::up() * 1.0f), FQuat::Identity, que, FCollisionShape::MakeCapsule(30, 85), sin);
+}
+
+void AExplorador::Volar(bool si)
+{
+    if (si == volando || suspendido) return;
+    if (si)
+    {
+        CancelarTrepar();
+        Postura(0);
+        antesDeVolar = body.position;
+        volando = true;
+        return;
+    }
+    volando = false;
+    // Se vuelve a pisar en el suelo que haya debajo, o en el hueco libre más cercano; si no hay, donde se empezó.
+    V3 pies = antesDeVolar;
+    bool hay = false;
+    for (int r = 0; r <= 10 && !hay; r++)
+        for (int k = 0; k < (r ? 12 : 1) && !hay; k++)
+        {
+            const V3 p = body.position + Q::Euler(0, 30.f * k, 0) * V3::forward() * (.6f * r);
+            Fisica::Golpe suelo;
+            if (!Fisica::Raycast(GetWorld(), p + V3::up() * .6f, V3::down(), 130, suelo, this)) continue;
+            const V3 q(p.x, suelo.point.y + .04f, p.z);
+            if (Cabe(q)) { pies = q; hay = true; }
+        }
+    Trasladar(pies, rumbo);
+}
+
+void AExplorador::Vuelo(float dt)
+{
+    V3 d;
+    if (!mandosQuietos)
+    {
+        const Q mira = rumbo * Q::Euler(tilt, 0, 0);
+        d = mira * V3::forward() * ((Tecla(EKeys::W) ? 1.f : 0.f) - (Tecla(EKeys::S) ? 1.f : 0.f)) +
+            rumbo * V3(1, 0, 0) * ((Tecla(EKeys::D) ? 1.f : 0.f) - (Tecla(EKeys::A) ? 1.f : 0.f)) +
+            V3::up() * ((Tecla(EKeys::SpaceBar) ? 1.f : 0.f) - (Tecla(EKeys::C) || Tecla(EKeys::LeftControl) ? 1.f : 0.f));
+    }
+    if (d.sqrMagnitude() > 0) body.position += d.normalized() * ((Tecla(EKeys::LeftShift) ? 30.f : 10.f) * dt);
+    body.velocity = V3();
+    body.isGrounded = false;
+    corriendo = cansado = enAire = false;
+    drop = 0;
+    estamina = 1;
+    mostrar = U::MoveTowards(mostrar, 0, dt * 4);
+    enfocada = nullptr;
+    cerrada = -1;
+    escaleras.Reiniciar(body.position.y);
+    ojos = Ojos[0];
+    ojoPos = V3(0, ojos, 0);
+    ojoRot = Q::Euler(tilt, 0, 0);
+    if (equipo->Actualizar(FMath::Min(dt, .05f), cycle, V3(), encendida)) Alternar();
 }
 
 // Metros de cuerpo bajo la superficie en el punto actual.
@@ -284,6 +372,7 @@ void AExplorador::Desplazar(const V3& d)
 
 void AExplorador::Renacer()
 {
+    volando = false;
     CancelarTrepar();
     escaleras.Reiniciar(start.y);
     body.position = start;
@@ -377,7 +466,7 @@ void AExplorador::Actualizar(float deltaTime)
     const V3& piePozo = body.position;
     const bool enPozo = piePozo.x >= 36 && piePozo.x <= 104 && piePozo.z >= 190 && piePozo.z <= 258;
     const bool enGaleria = piePozo.x >= -76.2f && piePozo.x < 36 && piePozo.z >= 212 && piePozo.z <= 236;
-    if ((!mandosQuietos && Pulsada(EKeys::R)) || body.position.y < ((enPozo || enGaleria) ? -98.f : juego->LimiteCaida())) Renacer();
+    if ((!mandosQuietos && Pulsada(EKeys::R)) || (!volando && body.position.y < ((enPozo || enGaleria) ? -98.f : juego->LimiteCaida()))) Renacer();
     if (infinito.IsValid()) infinito->Ajustar(*this);
     if (!Trepando() && !mandosQuietos)
     {
@@ -385,7 +474,17 @@ void AExplorador::Actualizar(float deltaTime)
         tilt = U::Clamp(tilt - EjeRatonY() * sens, -85, 85);
         MirarAtras(postura == 2 && Tecla(EKeys::LeftAlt), deltaTime);
     }
+    if (Pulsada(EKeys::F10)) Volar(!volando);
+    if (volando)
+    {
+        for (const TUniquePtr<FPuerta>& p : juego->puertas)
+            if (p->EnMovimiento()) p->Avanzar(FMath::Min(deltaTime, .045f), body.position);
+        Vuelo(deltaTime);
+        return;
+    }
     enfocada = Trepando() || mandosQuietos ? nullptr : MirarPuerta();
+    MirarCerrada();
+    avisoCerrada = FMath::Max(0.f, avisoCerrada - deltaTime);
     if (enfocada && Pulsada(EKeys::E)) enfocada->Accionar(body.position);
     for (const TUniquePtr<FPuerta>& p : juego->puertas)
         if (p->EnMovimiento()) p->Avanzar(FMath::Min(deltaTime, .045f), body.position);
@@ -489,6 +588,8 @@ void AExplorador::Dibujar(APantalla& g)
             g.Caja(x, y, w * estamina, 4, cansado ? FLinearColor(.79f, .17f, .07f, .8f * mostrar) : FLinearColor(.83f, .79f, .61f, .7f * mostrar));
         }
         if (enfocada) g.Cartel(ancho * .5f - 72, alto * .72f, 144, 26, enfocada->Abierta() ? TEXT("E   Cerrar puerta") : TEXT("E   Abrir puerta"));
+        else if (cerrada >= 0) g.Cartel(ancho * .5f - 82, alto * .72f, 164, 26, avisoCerrada > 0 ? TEXT("Está cerrada con llave") : TEXT("E   Abrir puerta"));
+        if (volando) g.Texto(16, alto - 28, TEXT("Volando:  WASD  ·  Espacio sube  ·  C baja  ·  Mayús más rápido  ·  F10 para volver a andar"), FLinearColor(1, .86f, .45f));
         return;
     }
     float x = ancho / 2 - 173, y = alto / 2 - 216;

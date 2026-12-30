@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import glb
 import civiles
 import personas
+import modelar_muebles
 
 RAIZ = Path(__file__).resolve().parents[1]
 SALIDA = RAIZ / 'Fuente/ue'
@@ -766,7 +767,10 @@ cientificos()
 exterior()
 # Para que la puerta de cinta de la pared del fondo se vea desde lejos.
 luz('Cinta', (-221.6, 3.6, 41.2), 1100, (1, .9, .72), 5.5, sombra=False, foco=100, mira=(-48, 0))
+sillas = modelar_muebles.sillas(Pieza, mat)
+modelar_muebles.rotas(Pieza, mat, SALIDA / 'rotas.json')
 partes = {n: p.acabar() for n, p in piezas.items()}
+(SALIDA / 'muebles_medidas.json').write_text(json.dumps({n: [np.min(p.v, 0).tolist(), np.max(p.v, 0).tolist()] for n, p in sillas.items()}), encoding='utf8')
 glb.escribir(SALIDA / 'nuevas.glb', partes)
 (SALIDA / 'nuevas.json').write_text(json.dumps(dict(
     materiales={k: v for k, v in defs.items() if any(q['mat'] == k for p in partes.values() for q in p)},
@@ -802,7 +806,19 @@ if '--ver' in sys.argv:
     s.view_settings.view_transform = 'AgX'
     s.render.resolution_x, s.render.resolution_y = 1280, 720
     (RAIZ / 'Saved/vistas_modelos').mkdir(parents=True, exist_ok=True)
-    for n, a, b, f, ev in (('lab', (35.5, 1.62, -36.2), (35.45, 2.9, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -38.2), (34.0, 2.9, -41.2), 30, 1.2),
+    # Las sillas, en fila y lejos de lo demás.
+    for i, n in enumerate(sillas):
+        o = next(o for o in bpy.data.objects if o.name.startswith('Mueble_' + n))
+        o.location = (300 + i * .9, 300, 0)
+        o.rotation_euler.z = .5
+    for x, e in ((299.5, 260), (304, 160)):
+        d = bpy.data.lights.new('k', 'AREA')
+        d.energy, d.size = e, 2
+        o = bpy.data.objects.new('k', d)
+        o.location = (x, 303, 3)
+        o.rotation_euler = (Vector((301.3, 300, .3)) - o.location).to_track_quat('-Z', 'Y').to_euler()
+        bpy.context.collection.objects.link(o)
+    for n, a, b, f, ev in (('sillas', (301.3, 1.3, 303.6), (301.35, .42, 300), 40, 0), ('lab', (35.5, 1.62, -36.2), (35.45, 2.9, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -38.2), (34.0, 2.9, -41.2), 30, 1.2),
                            ('tienda_puerta', (CX, 1.62, 23.4), (CX, 1.7, 0), 24, 1.6), ('tienda_calle', (CX - 9, 1.62, 21.5), (CX + 4, 1.8, -10), 24, 1.6),
                            ('coche', (CX + 3.5, 1.5, 4.5), (CX + 7.6, .7, -1), 35, 1.6)):
         cam.location = personas.B(np.array(a))

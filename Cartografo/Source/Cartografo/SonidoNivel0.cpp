@@ -19,7 +19,7 @@ namespace
     bool EnNivel0(const U::V3& p)
     {
         const bool mapa = p.x > -58 && p.x < 161 && p.z > -93.4f && p.z < 106.6f;
-        const bool sinDestino = p.x > -90 && p.x < 80 && p.z > 170;
+        const bool sinDestino = p.x > -90 && p.x < 80 && p.z > 179;
         return mapa || sinDestino;
     }
     FString Nombre(const TSharedPtr<FJsonObject>& o) { return o ? o->GetStringField(TEXT("nombre")) : FString(); }
@@ -147,7 +147,7 @@ void ASonidoNivel0::Tick(float dt)
     V3 d = yo->body.position - ultima;
     d.y = 0;
     ultima = yo->body.position;
-    if (yo->body.isGrounded && !yo->EnPausa() && d.magnitude() < 1)
+    if (yo->body.isGrounded && !yo->EnPausa() && d.magnitude() < 1 && !yo->Volando())
     {
         if (pasoAnterior != yo->NumeroPaso)
         {
@@ -224,7 +224,7 @@ void ASonidoNivel0::Suceso(AExplorador& yo)
     deriva = lejos && clip.Contains(TEXT("footsteps")) ? U::Cross(V3::up(), dir) * (FMath::FRandRange(.9f, 1.4f) * (FMath::RandBool() ? -1 : 1)) : V3();
     suceso->SetSound(s);
     suceso->SetPitchMultiplier(FMath::FRandRange(.94f, 1.03f));
-    suceso->SetVolumeMultiplier(volumenSucesos * (lejos ? 1 : .6f) * U::Clamp(yo.NivelAmbiente(), .3f, 2));
+    suceso->SetVolumeMultiplier(volumenSucesos * (lejos ? 1 : .25f) * U::Clamp(yo.NivelAmbiente(), .3f, 2));
     suceso->Play();
     Sucesos++;
 }

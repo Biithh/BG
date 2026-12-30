@@ -122,7 +122,7 @@ def papel_pozo():
 # ------------------------------------------------------------------ mallas recortadas
 def recortes(actores, plan, datos):
     importar([FUENTE / 'arreglos.glb'], BASE + '/MallasArreglos')
-    nombres = list(plan['mallas'].values()) + list(plan['colision'].values())
+    nombres = list(plan['mallas'].values()) + list(plan['colision'].values()) + list(plan['sueltas'])
     hechas = mallas(BASE + '/MallasArreglos', nombres)
     por_id = {str(a['id']): a for a in datos['actores']}
     vidrio = {i for i, m in datos['materiales'].items() if m['padre'] in ('vidrio', 'agua', 'portal')}
@@ -131,7 +131,11 @@ def recortes(actores, plan, datos):
         preparar(sm, not any(str(k) in vidrio for k in a['mats']), any('malla' in c for c in a.get('colisiones', [])))
         comp = actores['u' + i][0].static_mesh_component
         comp.set_static_mesh(sm)
+        unico = plan['materiales'].get(i)
         for k, s in enumerate(sm.get_editor_property('static_materials')):
+            if unico:
+                comp.set_material(k, EAL.load_asset(f'{BASE}/Materiales/{unico}'))
+                continue
             cual = a['mats'][int(str(s.get_editor_property('material_slot_name'))[1:])]
             comp.set_material(k, EAL.load_asset(f'{BASE}/Materiales/MI_{cual:04d}'))
     for i, n in plan['colision'].items():
@@ -139,7 +143,99 @@ def recortes(actores, plan, datos):
         hijos = [x for x in actores['c' + i] if 'Cube' not in x.static_mesh_component.static_mesh.get_name()]
         assert len(hijos) == 1, (i, len(hijos))
         hijos[0].static_mesh_component.set_static_mesh(hechas[n])
+    for n, d in plan['sueltas'].items():
+        preparar(hechas[n], not d['choca'], d['choca'])
     EAL.save_directory(BASE + '/MallasArreglos', only_if_is_dirty=False, recursive=True)
+
+
+def extras():
+    """Las funciones con las que se montó el mapa, sin ejecutar nada."""
+    texto = (RAIZ / 'Herramientas/importar_extras.py').read_text(encoding='utf8')
+    ambito = {'__name__': 'extras', '__file__': str(RAIZ / 'Herramientas/importar_extras.py')}
+    exec(compile(texto.split('\ntry:\n')[0], 'importar_extras.py', 'exec'), ambito)
+    return ambito
+
+
+def reponer(actores, plan, datos):
+    """Deshace lo que un pase anterior quitó o recortó y este ya no pide, para que repetir dé siempre lo mismo."""
+    x = extras()
+    originales = x['mallas_importadas']()
+    mats = {int(n): EAL.load_asset(f'{BASE}/Materiales/MI_{int(n):04d}') for n in datos['materiales']}
+    quitados = set(plan['quitar'])
+    faltan, vueltas = [], 0
+    for a in datos['actores']:                                   # de padres a hijos
+        if a['padre'] in quitados:
+            quitados.add(a['id'])
+        if a['id'] in quitados or 'malla' not in a:
+            continue
+        hay = actores.get(f"u{a['id']}")
+        if not hay:
+            faltan.append(a)
+            continue
+        comp = hay[0].static_mesh_component
+        if str(a['id']) not in plan['mallas'] and comp.static_mesh and 'MallasArreglos' in comp.static_mesh.get_path_name():
+            sm = originales[a['malla']]
+            comp.set_static_mesh(sm)
+            for k, s in enumerate(sm.get_editor_property('static_materials')):
+                comp.set_material(k, mats[a['mats'][int(str(s.get_editor_property('material_slot_name'))[1:])]])
+            vueltas += 1
+    if faltan:
+        x['montar_actores'](dict(datos, actores=faltan), originales, mats)
+        nuevos = {str(t) for a in faltan for t in (f"u{a['id']}", f"c{a['id']}")}
+        for b in EAS.get_all_level_actors():
+            for t in b.get_editor_property('tags'):
+                if str(t) in nuevos:
+                    actores.setdefault(str(t), []).append(b)
+    log('repuestos', len(faltan), [a['nombre'] for a in faltan][:40], 'mallas devueltas', vueltas)
+
+
+def sin_horno(plan):
+    """La luz pintada en las texturas del atrio sobra ahora que tiene lámparas de verdad. De los muebles copiados de la tienda, copia sin ella."""
+    for n in plan['sin_horno']:
+        mi = EAL.load_asset(f'{BASE}/Materiales/MI_{n:04d}')
+        MEL.set_material_instance_scalar_parameter_value(mi, 'Horneada', 0)
+        MEL.update_material_instance(mi)
+    for n in sorted({m for d in plan['sueltas'].values() for m in d['mats'] if m.startswith('L_')}):
+        ruta = f'{BASE}/Materiales/{n}'
+        mi = EAL.load_asset(ruta) if EAL.does_asset_exist(ruta) else EAL.duplicate_asset(f'{BASE}/Materiales/MI_{n[2:]}', ruta)
+        MEL.set_material_instance_scalar_parameter_value(mi, 'Horneada', 0)
+        MEL.update_material_instance(mi)
+    extras()['techo']()
+    EAL.save_directory(BASE + '/Materiales', only_if_is_dirty=True, recursive=True)
+
+
+def poner(plan):
+    """Pasillos nuevos y copias de muebles y puertas. Las sillas propias vienen de nuevas.glb."""
+    j = json.loads((FUENTE / 'nuevas.json').read_text(encoding='utf8'))
+    propias = [n for n, d in j['piezas'].items() if d.get('molde')]
+    hechas = mallas(BASE + '/MallasArreglos', list(plan['sueltas']))
+    hechas.update({'N_' + n: sm for n, sm in mallas(BASE + '/MallasNuevas', propias).items()})
+    def sale(n, p, yaw, choca):
+        a = EAS.spawn_actor_from_class(unreal.StaticMeshActor, ue(p), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+        a.set_actor_label(n)
+        a.set_folder_path('Arreglos')
+        a.set_editor_property('tags', [ETIQUETA])
+        k = a.static_mesh_component
+        k.set_static_mesh(hechas[n])
+        k.set_collision_profile_name('BlockAll' if choca else 'NoCollision')
+        for i, s in enumerate(hechas[n].get_editor_property('static_materials')):
+            s = str(s.get_editor_property('material_slot_name'))
+            cual = plan['sueltas'][n]['mats'][int(s[1:])] if n in plan['sueltas'] else 'MI_' + s
+            m = EAL.load_asset(f'{BASE}/Materiales/{cual}')
+            assert m, cual
+            k.set_material(i, m)
+    for n, d in plan['sueltas'].items():
+        if not d['molde']:
+            sale(n, (0, 0, 0), 0, d['choca'])
+    for o in plan['poner']:
+        sale('N_Mueble_' + o['modelo'], o['p'], o['yaw'], False)
+
+
+def quitar_cajas(actores, plan):
+    for m in plan['cajas_quitar']:
+        for x in actores.get(f"c{m['actor']}", []):
+            if unreal.SystemLibrary.is_valid(x) and (x.get_actor_location() - unreal.Vector(*m['p'])).length() < 1:
+                EAS.destroy_actor(x)
 
 
 def mover_cajas(actores, plan):
@@ -167,7 +263,7 @@ def quitar(actores, plan):
 def cajas(plan):
     cubo = EAL.load_asset('/Engine/BasicShapes/Cube')
     for c in plan['cajas']:
-        a = EAS.spawn_actor_from_class(unreal.StaticMeshActor, ue(c['c']), unreal.Rotator())
+        a = EAS.spawn_actor_from_class(unreal.StaticMeshActor, ue(c['c']), unreal.Rotator(roll=0, pitch=0, yaw=c.get('yaw', 0)))
         a.set_actor_scale3d(unreal.Vector(c['s'][2], c['s'][0], c['s'][1]))
         a.set_actor_label(c['nombre'])
         a.set_folder_path('Arreglos')
@@ -214,6 +310,8 @@ def nuevas():
     for n, d in j['piezas'].items():
         sm = hechas[n]
         preparar(sm, n == 'LuceroVerde', d['choca'])      # el resto se ve de cerca: malla completa
+        if d.get('molde'):
+            continue
         a = EAS.spawn_actor_from_class(unreal.StaticMeshActor, ue(d['pos']), unreal.Rotator())
         a.set_actor_label(n)
         a.set_folder_path('Arreglos')
@@ -269,7 +367,10 @@ def todo():
         for t in a.get_editor_property('tags'):
             actores.setdefault(str(t), []).append(a)
     if 'mapa' in partes:
+        reponer(actores, plan, datos)
         recortes(actores, plan, datos)
+        sin_horno(plan)
+    quitar_cajas(actores, plan)
     mover_cajas(actores, plan)
     for i, r in plan['recolocar'].items():
         actores['u' + i][0].set_actor_location_and_rotation(unreal.Vector(*r['p']), unreal.Rotator(roll=0, pitch=0, yaw=r['gira']), False, False)
@@ -277,6 +378,7 @@ def todo():
     if 'nuevas' in partes:
         cajas(plan)
         nuevas()
+        poner(plan)
     assert unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
     log('mapa guardado')
     if 'pozo' not in partes:

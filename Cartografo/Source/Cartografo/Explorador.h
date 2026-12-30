@@ -59,6 +59,8 @@ public:
     float Hundido() const;
     static constexpr float Cubre = 1.22f;
     bool Trepando() const;
+    bool Volando() const { return volando; }
+    void Volar(bool si);                       // F9 o F10: sin gravedad, sin cansancio y a través de todo
     FString Rechazo;
     FEscaleras escaleras;
     TUniquePtr<FEquipo> equipo;
@@ -117,6 +119,15 @@ private:
     bool enAire = false, despegado = false, agacharAlFinal = false, enSuelo = true;
 
     FPuerta* MirarPuerta();
+    struct FCerrada { U::V3 centro, normal; };
+    TArray<FCerrada> cerradas;                 // puertas que no se abren
+    int cerrada = -1;
+    float avisoCerrada = 0;
+    bool volando = false;
+    U::V3 antesDeVolar;
+    void MirarCerrada();
+    bool Cabe(const U::V3& pies) const;
+    void Vuelo(float dt);
     bool CabeDePie(int nueva) const;
     bool Postura(int nueva);
     float Potencia() const;
