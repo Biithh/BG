@@ -1,91 +1,22 @@
 # Cartógrafo
 
-Exploración liminal en primera persona para PC, hecha con **Unity (URP)** y **Blender**.
-Un edificio familiar cuyo uso resulta cada vez más difícil de explicar. Sin enemigos, sin
-objetivos obligatorios: solo caminar, orientarse y descubrir.
-
-> Estado: prototipo 0.x. El diseño completo y las decisiones de dirección están en
-> [AGENTS.md](AGENTS.md) y en [Referencias/Documentos](Referencias/Documentos).
-
-## Requisitos
-
-| Herramienta | Versión |
-|---|---|
-| Unity | **6000.3.15f1** (Unity 6.3) con módulo *Windows Build Support* |
-| Universal Render Pipeline | 17.3.0 (se instala sola al abrir el proyecto) |
-| Blender | 4.4 (solo para editar o regenerar modelos) |
-| Git + **Git LFS** | Imprescindible: los modelos y texturas van en LFS |
-
-## Descargar el proyecto
-
-```powershell
-git lfs install
-git clone https://github.com/Biithh/BG.git
-```
-
-Sin Git LFS solo se descargan "punteros" de texto y Unity mostrará los modelos vacíos.
-Si eso pasa, entra en la carpeta y ejecuta `git lfs pull`.
-
-Se descarga en una carpeta llamada `BG`. Luego, en **Unity Hub → Add → Add project from disk**, elige la carpeta clonada.
-La primera apertura tarda: Unity regenera la carpeta `Library`.
-
-## Jugar en el editor
-
-Abre una escena de `Assets/Scenes` (la más reciente es `Nocturno09`) y pulsa **Play**.
-
-- **WASD**: caminar · **Ratón**: mirar · **Mayús izq.**: correr
-- **R**: volver al inicio · **Esc**: opciones y liberar el cursor
-
-El menú **Cartografo** de la barra de Unity tiene los comandos de montaje y compilación
-(por ejemplo *Compilar Windows x64*; la salida va a `Build/`, que no se sube al repositorio).
-
-## Estructura
+Exploración liminal en primera persona para PC, hecha con **Unreal Engine 5.7** y **Blender**.
+Un edificio familiar cuyo uso resulta cada vez más difícil de explicar: caminar, orientarse y descubrir.
 
 | Carpeta | Contenido |
 |---|---|
-| `Assets/Scenes` | Una escena por iteración (Edificio, Cartografo, Umbral, Induccion, Archivo04 … Nocturno09) |
-| `Assets/Editor` | Scripts que montan cada escena a partir de los datos de Blender |
-| `Assets/Scripts` | Código de juego (movimiento `Paseo.cs`, sonido, sectores…) |
-| `Assets/Interior0X` | Mallas, materiales y luz generados para cada iteración |
-| `Blender/` | Scripts de Python que generan la arquitectura y los `.blend` de cada revisión |
+| `Cartografo/` | El juego. Empieza por [LEEME.md](Cartografo/LEEME.md): compilar, probar y empaquetar |
 | `Referencias/` | Documentos de diseño e imágenes conceptuales |
-| `Vista*/`, `Vistas*/` | Renders de Blender de cada revisión |
 
-Los archivos `.bin` de `Blender/` son exportaciones intermedias y **no** están en el
-repositorio: se regeneran ejecutando el script de la revisión correspondiente con Blender.
+La versión antigua de Unity se retiró el 30 de diciembre de 2026. Sigue en el historial de git
+(commit `24b4c6a` y anteriores).
 
 ## Qué no está en el repositorio
 
-- **Personajes Nathan y Sophia** (modelos de Renderpeople) y el **centro comercial**
-  importado en la revisión 07: su licencia no permite publicarlos. Las escenas que los
-  usan se abren igual, pero sin esos elementos. Si colaboras en el proyecto, pide los
-  archivos a Axel por privado.
-- Grabaciones de partidas, compilaciones (`Build/`), `Library/`, registros y copias
-  de seguridad de Blender.
-
-## Conectar Claude a Unity y Blender (MCP, opcional)
-
-El proyecto ya incluye el paquete **MCP for Unity** (`com.coplaydev.unity-mcp`) en
-`Packages/manifest.json`. Para que tu asistente (Claude, Cursor, VS Code…) controle
-Unity y Blender:
-
-1. Instala `uv`: `winget install --id=astral-sh.uv -e` y abre una terminal nueva.
-2. **Blender**: `uvx mcp-for-blender setup` instala y activa el addon y configura tus
-   clientes. Abre Blender, pulsa **N** en la vista 3D, pestaña **MCP for Blender** →
-   *Connect*.
-3. **Unity**: abre el proyecto, ve a **Window → MCP for Unity**, pulsa *Start Server*
-   y luego *Configure All Detected Clients*. Para Claude Code a mano:
-   `claude mcp add --transport http unityMCP http://localhost:8080/mcp`
-4. Reinicia el asistente para que vea las nuevas herramientas.
-
-## Colaborar
-
-1. Crea una rama: `git checkout -b mi-cambio`
-2. Haz commits pequeños y con mensaje claro.
-3. `git push -u origin mi-cambio` y abre un *Pull Request* en GitHub.
-
-Consejo: no editéis la misma escena `.unity` a la vez; Unity las fusiona mal.
-Avisaos antes de tocar una escena o un `.blend`.
+- Los binarios de `Cartografo/Content` y `Cartografo/Fuente`, por tamaño y por licencia. Sin ellos el
+  proyecto no se puede abrir completo: pídeselos a Axel.
+- Los modelos de personas de Renderpeople, cuya licencia no permite publicarlos.
+- Grabaciones de partidas, compilaciones y registros.
 
 ## Licencia
 
