@@ -73,6 +73,7 @@ bool FTablero::Montar(AExplorador& yo, const TSharedPtr<FJsonObject>& c, AActor*
     rt = TStrongObjectPtr<UTextureRenderTarget2D>(UKismetRenderingLibrary::CreateRenderTarget2D(&yo, anchoPx, altoPx, RTF_RGBA8_SRGB));
     UMaterialInstanceDynamic* m = UMaterialInstanceDynamic::Create(base, &yo);
     m->SetTextureParameterValue(TEXT("Tex"), rt.Get());
+    if (brillo >= 0) m->SetScalarParameterValue(TEXT("Brillo"), brillo);
     TArray<UStaticMeshComponent*> mallas;
     a->GetComponents(mallas);
     for (UStaticMeshComponent* s : mallas)
@@ -109,7 +110,7 @@ void FTablero::Actualizar(AExplorador& yo, float dt)
         if (!usando && t <= 0) { Terminar(yo); return; }
         if (usando && !manual)
         {
-            if (yo.Pulsada(EKeys::E) || yo.Pulsada(EKeys::Escape) || yo.Pulsada(EKeys::RightMouseButton)) { Salir(yo); return; }
+            if ((yo.Pulsada(EKeys::E) && !Escribiendo()) || yo.Pulsada(EKeys::Escape) || yo.Pulsada(EKeys::RightMouseButton)) { Salir(yo); return; }
             puntero = FVector2D(-99, -99);
             APlayerController* pc = Cast<APlayerController>(yo.GetController());
             FVector desde, dir;

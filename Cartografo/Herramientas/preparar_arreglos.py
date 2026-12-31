@@ -175,6 +175,11 @@ def cientificos():
     lo, hi = (s['x0'], -.05, s['z0']), (s['x1'], 4.3, -39.99)
     for actor in (60412, 50076, 53962, 69250):                                   # pared del fondo, pilar, tabique y rodapié
         cambiar(actor, A[actor]['malla'], lambda p: glb.restar(p, lo, hi))
+    # El túnel de la máquina de entrega atraviesa la pared por detrás de ella.
+    t = modelar_terminal
+    lo, hi = (t.XM - t.U1 - .06, .86, -41.), (t.XM - t.U0 + .06, 1.90, -39.6)
+    for actor in (67894, 67882, 60412):
+        cambiar(actor, A[actor]['malla'], lambda p: glb.restar(p, lo, hi))
 
 
 # ------------------------------------------------------------------ datos del juego

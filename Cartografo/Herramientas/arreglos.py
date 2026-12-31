@@ -294,11 +294,54 @@ def pantalla_mate():
     EAL.save_loaded_asset(m, False)
 
 
+def equipo():
+    """Material de las piezas horneadas (horno.py): color, relieve y oclusión/rugosidad/metal en una textura."""
+    ruta = BASE + '/Materiales/M_Equipo'
+    if EAL.does_asset_exist(ruta):
+        return EAL.load_asset(ruta)
+    m = ATOOLS.create_asset('M_Equipo', BASE + '/Materiales', unreal.Material, unreal.MaterialFactoryNew())
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    def textura(nombre, y, tipo, cual):
+        n = MEL.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -500, y)
+        n.set_editor_property('parameter_name', nombre)
+        n.set_editor_property('texture', EAL.load_asset(f'{BASE}/TexturasNuevas/T_H_Maquina_{cual}'))
+        n.set_editor_property('sampler_type', tipo)
+        return n
+    c, x, n = textura('BaseTex', 0, S.SAMPLERTYPE_COLOR, 'C'), textura('MaskTex', 300, S.SAMPLERTYPE_MASKS, 'M'), textura('NormalTex', 600, S.SAMPLERTYPE_NORMAL, 'N')
+    for nodo, salida, p in ((c, 'RGB', P.MP_BASE_COLOR), (x, 'R', P.MP_AMBIENT_OCCLUSION), (x, 'G', P.MP_ROUGHNESS), (x, 'B', P.MP_METALLIC), (n, 'RGB', P.MP_NORMAL)):
+        assert MEL.connect_material_property(nodo, salida, p), p
+    m.set_editor_property('used_with_nanite', True)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m, False)
+    return m
+
+
+def ajustar_texturas(ficheros):
+    for f in ficheros:
+        t = EAL.load_asset(f'{BASE}/TexturasNuevas/{f.stem}')
+        if f.stem.startswith('T_H_') and f.stem[-2:] in ('_N', '_M'):
+            normal = f.stem.endswith('_N')
+            t.set_editor_property('srgb', False)
+            t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_NORMALMAP if normal else unreal.TextureCompressionSettings.TC_MASKS)
+            t.set_editor_property('flip_green_channel', normal)             # vienen en convención OpenGL
+        elif f.stem.startswith('T_Esc_'):                                   # dibujos del ordenador: nítidos y siempre enteros
+            t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_EDITOR_ICON)
+            t.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+            t.set_editor_property('never_stream', True)
+            t.set_editor_property('filter', unreal.TextureFilter.TF_BILINEAR if f.stem in ('T_Esc_Fondo', 'T_Esc_Linterna') else unreal.TextureFilter.TF_NEAREST)
+
+
 def nuevas():
     pantalla_mate()
     j = json.loads((FUENTE / 'nuevas.json').read_text(encoding='utf8'))
-    ficheros = sorted((FUENTE / 'texturas_nuevas').glob('*.png'))
+    def cambiada(f):
+        u = RAIZ / 'Content/BG/TexturasNuevas' / (f.stem + '.uasset')
+        return not u.exists() or u.stat().st_mtime < f.stat().st_mtime
+    ficheros = [f for f in sorted((FUENTE / 'texturas_nuevas').glob('*.png')) if cambiada(f)]
     importar(ficheros, BASE + '/TexturasNuevas')
+    ajustar_texturas(ficheros)
+    EAL.save_directory(BASE + '/TexturasNuevas', only_if_is_dirty=True, recursive=True)
+    equipo()
     importar([FUENTE / 'nuevas.glb'], BASE + '/MallasNuevas')
     hechas = mallas(BASE + '/MallasNuevas', j['piezas'])
     mats = {}
@@ -309,6 +352,15 @@ def nuevas():
         ruta = f'{BASE}/Materiales/MI_{n}'
         mi = EAL.load_asset(ruta) if EAL.does_asset_exist(ruta) else ATOOLS.create_asset(
             'MI_' + n, BASE + '/Materiales', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        if d.get('horno'):
+            MEL.set_material_instance_parent(mi, equipo())
+            for p, c in (('BaseTex', 'C'), ('MaskTex', 'M'), ('NormalTex', 'N')):
+                t = EAL.load_asset(f'{BASE}/TexturasNuevas/{d["horno"]}_{c}')
+                MEL.set_material_instance_texture_parameter_value(mi, p, t)
+                assert t and MEL.get_material_instance_texture_parameter_value(mi, p) == t, (n, p)
+            MEL.update_material_instance(mi)
+            mats[n] = mi
+            continue
         MEL.set_material_instance_parent(mi, EAL.load_asset(BASE + '/Materiales/' + ('M_Vidrio' if d['opaco'] is not None else 'M_Base')))
         if d['tex']:
             t = next((EAL.load_asset(f'{BASE}/{c}/{d["tex"]}') for c in ('TexturasNuevas', 'Texturas') if EAL.does_asset_exist(f'{BASE}/{c}/{d["tex"]}')), None)
@@ -335,6 +387,8 @@ def nuevas():
         k.set_mobility(unreal.ComponentMobility.MOVABLE if d['etiqueta'] else unreal.ComponentMobility.STATIC)
         k.set_static_mesh(sm)
         k.set_cast_shadow(d['sombra'])
+        if d.get('oculta'):
+            a.set_actor_hidden_in_game(True)
         k.set_collision_profile_name('BlockAll' if d['choca'] else 'NoCollision')
         for i, s in enumerate(sm.get_editor_property('static_materials')):
             cual = mats.get(str(s.get_editor_property('material_slot_name')))      # al reimportar quedan huecos de antes, sin uso
@@ -345,7 +399,7 @@ def nuevas():
         a = EAS.spawn_actor_from_class(clase, ue(l['p']), unreal.Rotator(roll=0, pitch=l['mira'][0], yaw=l['mira'][1]) if clase != unreal.PointLight else unreal.Rotator())
         a.set_actor_label('Luz_' + l['nombre'])
         a.set_folder_path('Arreglos')
-        a.set_editor_property('tags', [ETIQUETA])
+        a.set_editor_property('tags', [ETIQUETA] + ([unreal.Name(l['etiqueta'])] if l.get('etiqueta') else []))
         c = a.get_component_by_class(unreal.LightComponent)
         c.set_mobility(unreal.ComponentMobility.MOVABLE)
         c.set_editor_property('intensity_units', unreal.LightUnits.LUMENS)

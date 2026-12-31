@@ -38,6 +38,8 @@ protected:
     virtual bool Mirando(AExplorador& yo) const;
     virtual void Interfaz();
     virtual void Teclas(AExplorador& yo) {}
+    virtual bool Escribiendo() const { return false; }      // con esto la E es una letra, no salir
+    float brillo = -1;                                    // el de la pantalla; negativo, el del material
     FSlateFontInfo Letra(int px, bool negrita) const;
     FVector2D Medida(const FString& s, int px, bool negrita) const;
     const TCHAR* cristal = TEXT("/Game/BG/Materiales/M_Pantalla.M_Pantalla");

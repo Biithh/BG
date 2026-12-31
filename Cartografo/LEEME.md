@@ -138,8 +138,14 @@ vuelta, `Ajustar` lo mueve un número entero de vueltas junto con la cámara y l
 `Cientificos.cpp` gira las cabezas hacia el jugador.
 
 La tienda de la Sala 0 (el ordenador y la máquina de entrega) se modela en `modelar_terminal.py`. Su función `datos()`
-define el saldo inicial y la lista de artículos (clave, nombre, precio y texto), que `preparar_arreglos.py` copia a `juego.json`.
-`Tienda.cpp` hereda la pantalla de `Tablero.cpp` y mueve las lamas, el paquete y los pilotos. El saldo y las compras no se
+escribe en `juego.json` los artículos (nombre, precio, descripción, ficha e imagen `T_Esc_*`), la bandeja y el recorrido
+de la persiana. Los acabados se pintan y hornean en `horno.py`; lo ya horneado queda en `Fuente/ue/horno` y solo se repite
+lo que cambia (`HORNO=borrador` lo hace pequeño y rápido). El túnel del carril atraviesa la pared: `preparar_arreglos.py`
+abre el hueco y `BLOQUE` es el bulto empapelado que lo tapa en el Nivel 0.
+
+`Tienda.cpp` hereda la pantalla de `Tablero.cpp` y mueve las lamas, el paquete y los pilotos. `Terminal.cpp` es el
+escritorio: ventanas, programas, correos y avisos de acceso. Los iconos y el fondo salen de `dibujar_escritorio.py`, y la
+foto de la linterna de `dibujar_linterna.py`. El saldo y las compras no se
 guardan entre partidas y lo comprado todavía no hace nada: la linterna de F es la de siempre. Los sonidos salen de
 `hacer_maquina.py` (numpy) y entran con `importar_audio.py`.
 

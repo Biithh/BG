@@ -149,9 +149,9 @@ def fachada(semilla, plantas, vanos, tono, w=1024, h=1024):
 # ------------------------------------------------------------------ geometría
 class Pieza:
     """Una malla con varios materiales. `pos` es su origen; `cuerpo` si bloquea el paso."""
-    def __init__(self, nombre, pos=(0, 0, 0), choca=False, etiqueta=None, transparente=False, sombra=True):
-        self.v, self.f, self.m, self.uv, self.s, self.n = [], [], [], [], [], nombre
-        self.d = dict(pos=list(map(float, pos)), choca=choca, etiqueta=etiqueta, transparente=transparente, sombra=sombra)
+    def __init__(self, nombre, pos=(0, 0, 0), choca=False, etiqueta=None, transparente=False, sombra=True, oculta=False):
+        self.v, self.f, self.m, self.uv, self.s, self.n, self.no = [], [], [], [], [], nombre, []      # `no`: normales por esquina, si se horneó
+        self.d = dict(pos=list(map(float, pos)), choca=choca, etiqueta=etiqueta, transparente=transparente, sombra=sombra, oculta=oculta)
         self.o = np.array(pos, float)
         piezas[nombre] = self
 
@@ -246,6 +246,9 @@ class Pieza:
         esc = {n: defs['X_' + n]['uv'] for n in usados}
         capa.data.foreach_set('uv', np.concatenate([np.asarray(q, float) * esc[n] for q, n in zip(self.uv, self.m)]).astype(np.float32).ravel())
         m.update()
+        if self.no:
+            m.polygons.foreach_set('use_smooth', [True] * len(self.f))
+            m.normals_split_custom_set(np.concatenate(self.no).tolist())
         o = bpy.data.objects.new(self.n, m)
         o.location = personas.B(self.o)
         bpy.context.collection.objects.link(o)
@@ -255,7 +258,7 @@ class Pieza:
         cual = np.empty(nt, np.int32); m.loop_triangles.foreach_get('material_index', cual)
         vi = np.empty(len(m.loops), np.int32); m.loops.foreach_get('vertex_index', vi)
         no = np.empty(len(m.loops) * 3, np.float32); m.corner_normals.foreach_get('vector', no)
-        uv = np.empty(len(m.loops) * 2, np.float32); capa.data.foreach_get('uv', uv)
+        uv = np.empty(len(m.loops) * 2, np.float32); m.uv_layers['UVMap'].data.foreach_get('uv', uv)      # se pide de nuevo: al poner normales propias la capa cambia de sitio
         no, uv = no.reshape(-1, 3)[:, [0, 2, 1]], uv.reshape(-1, 2) * (1, -1) + (0, 1)       # en glTF la v va hacia abajo
         partes = []
         for i, n in enumerate(usados):
@@ -269,9 +272,9 @@ class Pieza:
         return partes
 
 
-def luz(nombre, p, lumenes, color, alcance, tam=None, sombra=True, foco=None, mira=(-90, 0)):
+def luz(nombre, p, lumenes, color, alcance, tam=None, sombra=True, foco=None, mira=(-90, 0), etiqueta=None):
     """`tam`: (ancho, largo) de un panel que mira abajo. `foco`: grados de apertura."""
-    luces.append(dict(nombre=nombre, p=list(map(float, p)), lumenes=lumenes, color=list(color), alcance=alcance, tam=tam, sombra=sombra, foco=foco, mira=list(mira)))
+    luces.append(dict(nombre=nombre, p=list(map(float, p)), lumenes=lumenes, color=list(color), alcance=alcance, tam=tam, sombra=sombra, foco=foco, mira=list(mira), etiqueta=etiqueta))
 
 
 # ------------------------------------------------------------------ la sala de los científicos
@@ -343,7 +346,7 @@ def laboratorio():
     fuera = Pieza('LabFuera', (34.9, 0, -41.6), choca=True)
     s = Pieza('LabSala', (34.9, 0, -41.6), choca=True)
     # Suelo, techo y paredes por dentro; papel por fuera hasta el techo del Nivel 0.
-    s.caja((34.9, -.02, -41.6), (x1 - x0, .06, z1 - z0), 'lab_suelo')
+    s.caja((34.9, -.02, -41.6), (x1 - x0 - .06, .06, z1 - z0), 'lab_suelo')      # sin asomar por el papel de fuera
     s.caja((34.9, techo + .05, -41.6), (x1 - x0 - .1, .1, z1 - z0), 'lab_techo')
     for x, lado in ((x0, 1), (x1, -1)):
         fuera.caja((x + lado * .03, 2.1, -41.65), (.06, 4.26, z1 - z0 - .04), 'papel')
@@ -770,7 +773,7 @@ exterior()
 luz('Cinta', (-221.6, 3.6, 41.2), 1100, (1, .9, .72), 5.5, sombra=False, foco=100, mira=(-48, 0))
 sillas = modelar_muebles.sillas(Pieza, mat)
 modelar_muebles.rotas(Pieza, mat, SALIDA / 'rotas.json')
-modelar_terminal.terminal(bpy, Pieza, mat, imagen, luz, ruido)
+modelar_terminal.terminal(bpy, Pieza, mat, imagen, luz, ruido, defs)
 partes = {n: p.acabar() for n, p in piezas.items()}
 (SALIDA / 'muebles_medidas.json').write_text(json.dumps({n: [np.min(p.v, 0).tolist(), np.max(p.v, 0).tolist()] for n, p in sillas.items()}), encoding='utf8')
 glb.escribir(SALIDA / 'nuevas.glb', partes)
@@ -820,13 +823,21 @@ if '--ver' in sys.argv:
         o.location = (x, 303, 3)
         o.rotation_euler = (Vector((301.3, 300, .3)) - o.location).to_track_quat('-Z', 'Y').to_euler()
         bpy.context.collection.objects.link(o)
-    for n, a, b, f, ev in (('terminal', (38.0, 1.65, -35.6), (38.75, 1.35, -39.7), 24, 1.5), ('terminal_mesa', (37.75, 1.5, -38.1), (37.35, 1.0, -39.3), 26, 1.5),
+    for n, a, b, f, ev in (('terminal_mando', (39.0, 1.52, -38.1), (39.13, 1.40, -38.7), 26, 1.8), ('terminal_teclado', (37.3, 1.25, -38.45), (37.3, .78, -38.95), 26, 1.5), ('terminal_detras', (38.35, 1.45, -39.25), (37.4, .95, -39.5), 22, 1.8),
+                           ('terminal_tunel', (39.9, 1.55, -37.75), (40.05, 1.25, -39.5), 24, 1.8), ('terminal', (38.0, 1.65, -35.6), (38.75, 1.35, -39.7), 24, 1.5), ('terminal_mesa', (37.75, 1.5, -38.1), (37.35, 1.0, -39.3), 26, 1.5),
                            ('terminal_maquina', (39.2, 1.6, -37.4), (39.95, 1.35, -39.2), 24, 1.5), ('terminal_lado', (36.6, 1.5, -38.0), (39.3, 1.4, -39.4), 26, 1.5),
                            ('sillas', (301.3, 1.3, 303.6), (301.35, .42, 300), 40, 0), ('lab', (35.5, 1.62, -36.2), (35.45, 2.9, -41), 24, 1.2), ('lab_cerca', (34.4, 1.62, -38.2), (34.0, 2.9, -41.2), 30, 1.2),
                            ('tienda_puerta', (CX, 1.62, 23.4), (CX, 1.7, 0), 24, 1.6), ('tienda_calle', (CX - 9, 1.62, 21.5), (CX + 4, 1.8, -10), 24, 1.6),
                            ('coche', (CX + 3.5, 1.5, 4.5), (CX + 7.6, .7, -1), 35, 1.6)):
         if '--solo' in sys.argv and sys.argv[sys.argv.index('--solo') + 1] not in n:
             continue
+        for o in bpy.data.objects:
+            if o.name.startswith('TermLama'):
+                o.hide_render = 'tunel' in n
+            if o.name.startswith('TermPaquete'):
+                o.location.y = -38.75 if 'tunel' in n else -41.5
+            if o.name.startswith('TermTapa'):
+                o.hide_render = True
         cam.location = personas.B(np.array(a))
         cam.rotation_euler = (Vector(personas.B(np.array(b))) - cam.location).to_track_quat('-Z', 'Y').to_euler()
         cam.data.lens = f

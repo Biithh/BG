@@ -11,11 +11,7 @@ using U::Q;
 
 namespace
 {
-    constexpr float Sube = 1.7f, Baja = 1.5f, Empuja = 1.3f, Respiro = .7f, Alcance = 2.3f;
-    FLinearColor C(uint8 r, uint8 g, uint8 b, float a = 1) { FLinearColor c = FLinearColor::FromSRGBColor(FColor(r, g, b)); c.A = a; return c; }
-    const FLinearColor Ambar = C(255, 176, 56), Tenue = C(196, 130, 42), Negro = C(14, 9, 3), Clara = C(255, 226, 170);
-    // Créditos con su símbolo inventado.
-    FString Precio(int n) { return FString::Printf(TEXT("%d cr"), n); }
+    constexpr float Sube = 1.7f, Baja = 1.5f, Empuja = 4.6f, Respiro = .7f, Alcance = 2.3f;
 }
 
 bool FTienda::Preparar(AExplorador& yo)
@@ -31,6 +27,7 @@ bool FTienda::Preparar(AExplorador& yo)
             if (s == TEXT("terminal")) pantalla = *it;
             else if (s == TEXT("lama")) lamas.Add({ *it, U::De(it->GetActorLocation()) });
             else if (s == TEXT("paquete")) paquete = *it;
+            else if (s == TEXT("luz_maquina")) bombilla = *it;
             else if (s.StartsWith(TEXT("piloto"))) { const int i = FCString::Atoi(*s.Mid(6)); if (i >= 0 && i < 3) pilotos[i] = *it; }
         }
     if (!pantalla || !paquete.IsValid() || lamas.Num() == 0) { UE_LOG(LogTemp, Error, TEXT("CARTOGRAFO sin tienda")); return false; }
@@ -39,17 +36,25 @@ bool FTienda::Preparar(AExplorador& yo)
     maquina = J::V(c, TEXT("maquina"));
     codoY = float(c->GetArrayField(TEXT("codo"))[0]->AsNumber());
     codoR = float(c->GetArrayField(TEXT("codo"))[1]->AsNumber());
+    recorrido = float(J::N(c, TEXT("recorrido")));
     saldo = int(J::N(c, TEXT("saldo")));
     for (const TSharedPtr<FJsonValue>& v : c->GetArrayField(TEXT("articulos")))
     {
         const TSharedPtr<FJsonObject> o = v->AsObject();
-        articulos.Add({ o->GetStringField(TEXT("clave")), o->GetStringField(TEXT("nombre")), o->GetStringField(TEXT("texto")), int(J::N(o, TEXT("precio"))) });
+        FArticulo& a = articulos.AddDefaulted_GetRef();
+        a.clave = o->GetStringField(TEXT("clave"));
+        a.nombre = o->GetStringField(TEXT("nombre"));
+        a.texto = o->GetStringField(TEXT("texto"));
+        a.ref = o->GetStringField(TEXT("ref"));
+        a.imagen = o->GetStringField(TEXT("imagen"));
+        a.precio = int(J::N(o, TEXT("precio")));
+        for (const TSharedPtr<FJsonValue>& f : o->GetArrayField(TEXT("ficha"))) a.ficha.Add(f->AsString());
     }
     anchoPx = 1024;
     altoPx = 768;
-    cerca = .27f;
-    fondo = Negro;
-    tipo = TEXT("/Engine/EngineFonts/DroidSansMono.DroidSansMono");
+    cerca = .19f;
+    fondo = FLinearColor(0, .09f, .1f);
+    brillo = 9.f;
     cristal = TEXT("/Game/BG/Materiales/M_Terminal.M_Terminal");
     Persiana();
     Luces();
@@ -59,12 +64,9 @@ bool FTienda::Preparar(AExplorador& yo)
 // ---------------------------------------------------------------- la compra
 bool FTienda::Comprar(int i)
 {
-    if (!articulos.IsValidIndex(i)) return false;
-    if (estado != EEstado::Reposo) { nota = TEXT("HAY UN PEDIDO PENDIENTE. RECÓJALO EN LA MÁQUINA."); return false; }
-    if (saldo < articulos[i].precio) { nota = TEXT("SALDO INSUFICIENTE."); return false; }
+    if (!articulos.IsValidIndex(i) || estado != EEstado::Reposo || saldo < articulos[i].precio) return false;
     saldo -= articulos[i].precio;
     pedido = i;
-    nota = TEXT("PEDIDO ACEPTADO. PULSE E Y RETÍRELO EN LA MÁQUINA.");
     Sonar(TEXT("ok"));
     Pasar(EEstado::Pedido);
     return true;
@@ -97,9 +99,7 @@ void FTienda::Luces()
 // Cada lama sube por la guía y, al llegar arriba, dobla y se tumba bajo el techo de la máquina.
 void FTienda::Persiana()
 {
-    float minimo = 1e9f, maximo = -1e9f;
-    for (const FLama& l : lamas) { minimo = FMath::Min(minimo, l.sitio.y); maximo = FMath::Max(maximo, l.sitio.y); }
-    const float recorrido = (maximo - minimo) * (1 + 1.f / FMath::Max(1, lamas.Num() - 1)) - .02f;
+    if (bombilla.IsValid()) bombilla->SetActorHiddenInGame(abierta < .004f);      // cerrada no se escapa luz por las rendijas
     for (const FLama& l : lamas)
     {
         if (!l.actor.IsValid()) continue;
@@ -134,7 +134,11 @@ void FTienda::Avanzar(AExplorador& yo, float dt)
         if (tiempo >= Sube) Pasar(EEstado::Sale);
         break;
     case EEstado::Sale:
-        fuerza = U::SmoothStep(0, 1, tiempo / Empuja);
+        {
+            // Viene a velocidad de cinta y solo frena al llegar a la bandeja.
+            const float k = FMath::Clamp(tiempo / Empuja, 0.f, 1.f);
+            fuerza = k < .8f ? k / .9f : 1 - FMath::Square(1 - k) / .36f;
+        }
         if (tiempo >= Empuja) Pasar(EEstado::Espera);
         break;
     case EEstado::Espera:
@@ -148,7 +152,6 @@ void FTienda::Avanzar(AExplorador& yo, float dt)
             cartel = TEXT("Has recibido:  ") + articulos[pedido].nombre;
             letrero = 4;
             pedido = -1;
-            nota.Reset();
             cogible = false;
             yo.juego->Sonar(TEXT("Pisada_Roce1"), .6f);
             Pasar(EEstado::Cierra);
@@ -186,73 +189,8 @@ void FTienda::Dibujar(AExplorador& yo, APantalla& g)
     else if (enfoque && !usando && t <= 0) g.Cartel(x - 90, y, 180, 26, TEXT("E   Usar el ordenador"));
     else if (usando && t >= 1)
     {
-        const FString s = TEXT("Clic o Intro  comprar      Flechas  elegir      E / Esc  levantarse");
+        const FString s = Escribiendo() ? TEXT("Escribe con el teclado      Esc  levantarse") : TEXT("Clic  usar      E / Esc  levantarse");
         g.Texto(x - g.AnchoTexto(s) / 2, g.Alto() - 34, s, FLinearColor(1, 1, 1, .55f));
     }
     if (letrero > 0) g.Cartel(x - 130, g.Alto() * .22f, 260, 32, cartel);
-}
-
-// ---------------------------------------------------------------- la pantalla
-void FTienda::Teclas(AExplorador& yo)
-{
-    const int n = articulos.Num();
-    if (n == 0) return;
-    if (yo.Pulsada(EKeys::Down)) { elegido = (elegido + 1) % n; Sonar(TEXT("tic")); }
-    if (yo.Pulsada(EKeys::Up)) { elegido = (elegido + n - 1) % n; Sonar(TEXT("tic")); }
-    if (yo.Pulsada(EKeys::Enter)) Comprar(elegido);
-}
-
-void FTienda::Interfaz()
-{
-    const float W = anchoPx, H = altoPx, m = 44;
-    // Cabecera en negativo, como los programas de texto de la época.
-    Caja(m, 34, W - 2 * m, 52, Ambar);
-    Txt(m + 16, 34, 700, 52, TEXT("TIENDA / SUMINISTROS"), 30, Negro);
-    Txt(W - m - 336, 34, 320, 52, TEXT("TERMINAL 01"), 26, Negro, false, 2);
-    Txt(m, 100, 560, 40, TEXT("PROYECTO UMBRAL"), 24, Tenue);
-    Txt(W - m - 460, 100, 460, 40, TEXT("SALDO  ") + Precio(saldo), 28, Clara, false, 2);
-
-    Txt(m + 16, 152, 400, 34, TEXT("ARTÍCULO"), 22, Tenue);
-    Txt(560, 152, 170, 34, TEXT("TIENES"), 22, Tenue, false, 2);
-    Txt(W - m - 216, 152, 200, 34, TEXT("PRECIO"), 22, Tenue, false, 2);
-    Caja(m, 190, W - 2 * m, 2, Tenue);
-    float y = 202;
-    for (int i = 0; i < articulos.Num(); i++, y += 54)
-    {
-        const FArticulo& a = articulos[i];
-        if (Sobre(m, y, W - 2 * m, 50) && clic) { clic = false; elegido = i; Sonar(TEXT("tic")); }
-        const bool sel = i == elegido;
-        if (sel) Caja(m, y, W - 2 * m, 50, Ambar);
-        const FLinearColor c = sel ? Negro : Ambar;
-        Txt(m + 16, y, 480, 50, (sel ? TEXT("> ") : TEXT("  ")) + a.nombre.ToUpper(), 28, c);
-        Txt(560, y, 170, 50, FString::FromInt(tengo.FindRef(a.clave)), 28, c, false, 2);
-        Txt(W - m - 216, y, 200, 50, Precio(a.precio), 28, c, false, 2);
-    }
-    Txt(m + 16, y + 4, 800, 44, TEXT("  -- próximamente más artículos --"), 24, Tenue);
-    Marco(m, 192, W - 2 * m, 250, Tenue, 2);
-
-    if (articulos.IsValidIndex(elegido))
-    {
-        const FArticulo& a = articulos[elegido];
-        Parrafo(m + 16, 460, W - 2 * m - 340, a.texto, 24, Ambar);
-        const float bx = W - m - 270;
-        const bool puede = estado == EEstado::Reposo && saldo >= a.precio;
-        const bool encima = Sobre(bx, 460, 270, 72);
-        if (puede && encima) Caja(bx, 460, 270, 72, Ambar);
-        Marco(bx, 460, 270, 72, puede ? Ambar : Tenue, 3);
-        Txt(bx, 460, 270, 72, TEXT("COMPRAR"), 32, !puede ? Tenue : encima ? Negro : Ambar, false, 1);
-        if (encima && clic) { clic = false; Comprar(elegido); }
-    }
-    Caja(m, 566, W - 2 * m, 2, Tenue);
-    const TCHAR* linea = estado == EEstado::Reposo ? TEXT("MÁQUINA DE ENTREGA: LISTA") : TEXT("MÁQUINA DE ENTREGA: PEDIDO EN CURSO");
-    Txt(m, 580, W - 2 * m, 36, linea, 24, Tenue);
-    Txt(m, 620, W - 2 * m, 40, nota, 24, Clara);
-    const FString orden = usando && articulos.IsValidIndex(elegido) ? TEXT("BUY ") + articulos[elegido].nombre.ToUpper() : TEXT("");
-    Txt(m, 676, W - 2 * m, 50, TEXT("C:\\SHOP> ") + orden + (FMath::Fmod(ahora, 1.f) < .55f ? TEXT("_") : TEXT(" ")), 32, Clara);
-    for (float k = 0; k < H; k += 4) Caja(0, k, W, 1.4f, FLinearColor(0, 0, 0, .28f));          // líneas del tubo
-    if (usando && puntero.X > -50)
-    {
-        Caja(float(puntero.X) - 3, float(puntero.Y) - 16, 6, 32, Clara);
-        Caja(float(puntero.X) - 16, float(puntero.Y) - 3, 32, 6, Clara);
-    }
 }
