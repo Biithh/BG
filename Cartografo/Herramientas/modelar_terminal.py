@@ -4,6 +4,7 @@ Lo llama modelar_arreglos.py. Se modela mirando a la pared de los científicos: 
 mira, `y` hacia arriba y `w` sale de la pared (en negativo, el túnel de detrás). Los acabados se pintan y se hornean
 en horno.py. `datos()` es lo que lee Tienda.cpp (Content/Datos/juego.json).
 """
+from articulos import ARTICULOS, SECCIONES
 import hashlib
 import json
 from pathlib import Path
@@ -34,9 +35,7 @@ def datos():
                 codo=[Y0 + (LAMAS - .5) * ALTO_LAMA + .004, .055], recorrido=round(Y1 - Y0 + .035, 4),
                 paqueteDentro=p(a(XM, UP, y, FONDO + .35)), paqueteFuera=p(a(XM, UP, y, 1.10)),
                 maquina=p(a(XM, UP, 1.4, FRENTE)), saldo=500,
-                articulos=[dict(clave='linterna', nombre='Linterna', precio=45, ref='SUM-0001', imagen='T_Esc_Linterna',
-                                texto='Linterna de mano de cuerpo metálico. Ilumina las zonas sin luz. Funciona con dos pilas, incluidas.',
-                                ficha=['Peso: 320 g', 'Alcance: 25 m', 'Uso: personal autorizado'])])
+                secciones=SECCIONES, articulos=ARTICULOS)
 
 
 def rotular(bpy, img, t, x, y, tam, col, al='CENTER', fuente='arialbd.ttf'):

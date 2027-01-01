@@ -38,12 +38,14 @@ bool FTienda::Preparar(AExplorador& yo)
     codoR = float(c->GetArrayField(TEXT("codo"))[1]->AsNumber());
     recorrido = float(J::N(c, TEXT("recorrido")));
     saldo = int(J::N(c, TEXT("saldo")));
+    for (const TSharedPtr<FJsonValue>& v : c->GetArrayField(TEXT("secciones"))) secciones.Add(v->AsString());
     for (const TSharedPtr<FJsonValue>& v : c->GetArrayField(TEXT("articulos")))
     {
         const TSharedPtr<FJsonObject> o = v->AsObject();
         FArticulo& a = articulos.AddDefaulted_GetRef();
         a.clave = o->GetStringField(TEXT("clave"));
         a.nombre = o->GetStringField(TEXT("nombre"));
+        a.seccion = o->GetStringField(TEXT("seccion"));
         a.texto = o->GetStringField(TEXT("texto"));
         a.ref = o->GetStringField(TEXT("ref"));
         a.imagen = o->GetStringField(TEXT("imagen"));
@@ -56,6 +58,7 @@ bool FTienda::Preparar(AExplorador& yo)
     fondo = FLinearColor(0, .09f, .1f);
     brillo = 9.f;
     cristal = TEXT("/Game/BG/Materiales/M_Terminal.M_Terminal");
+    if (!yo.juego->prueba && yo.juego->Leer(TEXT("notas.txt"), notas)) escrito = notas;
     Persiana();
     Luces();
     return Montar(yo, c, pantalla);
@@ -151,6 +154,7 @@ void FTienda::Avanzar(AExplorador& yo, float dt)
             tengo.FindOrAdd(articulos[pedido].clave)++;
             cartel = TEXT("Has recibido:  ") + articulos[pedido].nombre;
             letrero = 4;
+            if (alRecibir) alRecibir(articulos[pedido].clave);
             pedido = -1;
             cogible = false;
             yo.juego->Sonar(TEXT("Pisada_Roce1"), .6f);

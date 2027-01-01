@@ -138,14 +138,25 @@ vuelta, `Ajustar` lo mueve un número entero de vueltas junto con la cámara y l
 `Cientificos.cpp` gira las cabezas hacia el jugador.
 
 La tienda de la Sala 0 (el ordenador y la máquina de entrega) se modela en `modelar_terminal.py`. Su función `datos()`
-escribe en `juego.json` los artículos (nombre, precio, descripción, ficha e imagen `T_Esc_*`), la bandeja y el recorrido
+escribe en `juego.json` los artículos de `articulos.py`, la bandeja y el recorrido
 de la persiana. Los acabados se pintan y hornean en `horno.py`; lo ya horneado queda en `Fuente/ue/horno` y solo se repite
 lo que cambia (`HORNO=borrador` lo hace pequeño y rápido). El túnel del carril atraviesa la pared: `preparar_arreglos.py`
 abre el hueco y `BLOQUE` es el bulto empapelado que lo tapa en el Nivel 0.
 
 `Tienda.cpp` hereda la pantalla de `Tablero.cpp` y mueve las lamas, el paquete y los pilotos. `Terminal.cpp` es el
-escritorio: ventanas, programas, correos y avisos de acceso. Los iconos y el fondo salen de `dibujar_escritorio.py`, y la
-foto de la linterna de `dibujar_linterna.py`. El saldo y las compras no se
+escritorio: ventanas, programas, correos y avisos de acceso. Los iconos y el fondo salen de `dibujar_escritorio.py`.
+Mientras se usa una pantalla (ordenador o tablero), `FTablero::Aclarar` enseña encima la misma imagen con
+`M_PantallaNitida`, que se pinta después del suavizado temporal: si no, el texto se ve borroso al cambiar.
+
+**Enlazar los objetos de verdad.** Los 17 artículos están en `Herramientas/articulos.py` y, ya exportados, en
+`Content/Datos/juego.json` (`Tienda`, `campos`, `articulos`). Hoy se compran y se cuentan, pero no hacen nada.
+- Función: en `AExplorador`, después de `tienda->Preparar`, asignar `tienda->alRecibir = [this](const FString& clave) { ... }`.
+  Se llama al coger el paquete con la clave del artículo (`dron`, `botiquin`, `vision_nocturna`, `tarjeta_nivel1`...).
+  `tienda->Tengo(clave)` dice cuántos tiene el jugador.
+- Foto: poner en `imagen` la ruta de una textura 4:3 (`/Game/Carpeta/T_Dron.T_Dron`). Vacía, el hueco queda en blanco.
+- Los precios y textos se cambian en el mismo sitio. Si se tocan en `articulos.py`, hay que repetir `preparar_arreglos.py`.
+
+El saldo y las compras no se
 guardan entre partidas y lo comprado todavía no hace nada: la linterna de F es la de siempre. Los sonidos salen de
 `hacer_maquina.py` (numpy) y entran con `importar_audio.py`.
 

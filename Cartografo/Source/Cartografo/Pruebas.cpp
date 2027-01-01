@@ -892,20 +892,11 @@ void AExplorador::Prueba(float dt)
             Foto(TEXT("correo"), .3f);
             Clic(TEXT("Cerrar Correo interno"));
             Hacer([v, Apunta]() { Apunta(!v->Abierto(TEXT("Correo interno")), TEXT("la X cierra la ventana")); });
-            Doble(TEXT("Archivos"));
-            Doble(TEXT("Informes"));
-            Hacer([v, Apunta]() { Apunta(v->Mensaje().Contains(TEXT("Acceso denegado")), TEXT("las carpetas reservadas dan acceso denegado")); });
-            Foto(TEXT("denegado"), .3f);
-            Clic(TEXT("Aceptar"));
-            Doble(TEXT("Normas.txt"));
-            Hacer([v, Apunta]() { Apunta(v->Abierto(TEXT("Visor de texto")), TEXT("los archivos de texto se leen")); });
-            Foto(TEXT("archivo"), .3f);
-            Clic(TEXT("Cerrar Visor de texto"));
-            Clic(TEXT("Cerrar Archivos"));
             Clic(TEXT("Inicio"));
             Foto(TEXT("menu"), .3f);
-            Clic(TEXT("Menu Panel de control"));
-            Hacer([v, Apunta]() { Apunta(v->Mensaje().Contains(TEXT("Acceso denegado")), TEXT("el panel de control está restringido")); });
+            Clic(TEXT("Menu Cámaras"));
+            Hacer([v, Apunta]() { Apunta(v->Mensaje().Contains(TEXT("Acceso denegado")), TEXT("las cámaras están restringidas")); });
+            Foto(TEXT("denegado"), .3f);
             Clic(TEXT("Aceptar"));
             Doble(TEXT("Calculadora"));
             for (const TCHAR* c : { TEXT("cal7"), TEXT("calx"), TEXT("cal8"), TEXT("cal=") }) Clic(c);
@@ -921,11 +912,38 @@ void AExplorador::Prueba(float dt)
             Hacer([v, Apunta]() { Apunta(v->Ocupado() && v->Bloc() == TEXT("he2"), TEXT("en el bloc se escribe, y la E no levanta: ") + v->Bloc()); v->manual = true; });
             Foto(TEXT("bloc"), .3f);
             Clic(TEXT("Guardar"));
-            Hacer([v, Apunta]() { Apunta(v->Mensaje().Contains(TEXT("permiso")), TEXT("guardar no está permitido")); });
+            Hacer([v, Apunta]() { Apunta(v->Guardado() == TEXT("he2"), TEXT("el bloc guarda las notas")); });
             Clic(TEXT("Aceptar"));
             Clic(TEXT("Cerrar Bloc de notas"));
             Doble(TEXT("Suministros"));
-            Foto(TEXT("tienda"), .4f);
+            Foto(TEXT("recien"), 0);
+            Hacer([v, Apunta]()
+            {
+                TSet<FString> claves;
+                for (const FArticulo& a : v->Articulos()) claves.Add(a.clave);
+                Apunta(claves.Num() == 17, FString::Printf(TEXT("%d artículos con clave propia"), claves.Num()));
+            });
+            for (int i = 0; i < 7; i++) Clic(TEXT("Bajar lista"));
+            Clic(TEXT("Tarjeta de acceso, nivel 1"));
+            Hacer([v, Apunta]() { Apunta(v->Sitio(TEXT("Comprar")).X < 0, TEXT("la tarjeta de 5000 no se puede pagar con 500")); });
+            Foto(TEXT("lista_abajo"), .3f);
+            Clic(TEXT("Seccion Dispositivos"));
+            Clic(TEXT("Dron explorador"));
+            Hacer([v, Apunta]() { Apunta(v->Sitio(TEXT("Comprar")).X > 0 && v->Sitio(TEXT("Linterna")).X < 0, TEXT("la sección enseña solo lo suyo y el dron se puede comprar")); });
+            Foto(TEXT("seccion"), .3f);
+            Clic(TEXT("Seccion Todo"));
+            Clic(TEXT("Linterna"));
+            for (int giro = 0; giro < 2; giro++)
+            {
+                e->pasos.Add([v, giro](float t, float) { v->puntero = FVector2D(700 + 90 * FMath::Cos(t * 9), 440 + 90 * FMath::Sin(t * 9)); return t >= (giro ? .25f : 1.5f); });
+                if (giro == 0) Hacer([e, que]()
+                {
+                    const FString f = FPaths::ProjectSavedDir() / TEXT("pruebas") / FString::Printf(TEXT("%s_%02d_moviendo.png"), *que, e->capturas++);
+                    FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(f), false, false);
+                });
+            }
+            Hacer([v]() { v->puntero = FVector2D(500, 400); });
+            Foto(TEXT("tienda"), 1.5f);
             Clic(TEXT("Comprar"));
             Hacer([v, Apunta]() { Apunta(v->Saldo() == 500 && v->Mensaje().Contains(TEXT("Linterna")), TEXT("comprar pide confirmación antes de cobrar")); });
             Foto(TEXT("confirmar"), .3f);

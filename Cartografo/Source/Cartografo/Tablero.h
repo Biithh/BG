@@ -16,7 +16,7 @@ class UCanvas;
 class FTablero
 {
 public:
-    virtual ~FTablero() = default;
+    virtual ~FTablero() { Aclarar(0); }
     bool Preparar(AExplorador& yo);
     void Actualizar(AExplorador& yo, float dt);          // mandos, cámara y redibujo
     virtual void Dibujar(AExplorador& yo, APantalla& p);         // los rótulos sobre la imagen del juego
@@ -56,6 +56,11 @@ protected:
     TArray<TWeakObjectPtr<class UPrimitiveComponent>> ocultos;
     UCanvas* lienzo = nullptr;
     AExplorador* yo_ = nullptr;
+
+    TObjectPtr<UMaterialInstanceDynamic> nitida;         // lo sujetan las capas
+    TArray<TWeakObjectPtr<class UPrimitiveComponent>> capas;
+    bool entera = false;
+    void Aclarar(float cuanto);
 
     void Entrar(AExplorador& yo);
     void Salir(AExplorador& yo);

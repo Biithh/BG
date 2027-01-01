@@ -14,6 +14,7 @@
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Rendering/SlateRenderer.h"
@@ -78,6 +79,32 @@ bool FTablero::Montar(AExplorador& yo, const TSharedPtr<FJsonObject>& c, AActor*
     a->GetComponents(mallas);
     for (UStaticMeshComponent* s : mallas)
         for (int i = 0; i < s->GetNumMaterials(); i++) s->SetMaterial(i, m);
+
+    // Encima va la misma imagen en una pasada posterior al suavizado temporal, que mezcla fotogramas
+    // y deja estelas en todo lo que cambia dentro de la pantalla. Solo se ve con la cámara delante.
+    if (UMaterialInterface* clara = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/BG/Materiales/M_PantallaNitida.M_PantallaNitida")))
+    {
+        float luz = brillo;
+        if (luz < 0) base->GetScalarParameterValue(FName(TEXT("Brillo")), luz);
+        nitida = UMaterialInstanceDynamic::Create(clara, &yo);
+        nitida->SetTextureParameterValue(TEXT("Tex"), rt.Get());
+        nitida->SetScalarParameterValue(TEXT("Brillo"), luz);
+        for (UStaticMeshComponent* s : mallas)
+        {
+            UStaticMeshComponent* k = NewObject<UStaticMeshComponent>(a);
+            k->SetMobility(s->Mobility);
+            k->SetForceDisableNanite(true);
+            k->SetStaticMesh(s->GetStaticMesh());
+            k->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            k->SetCastShadow(false);
+            for (int i = 0; i < k->GetNumMaterials(); i++) k->SetMaterial(i, nitida);
+            k->SetupAttachment(s);
+            k->SetVisibility(false);
+            k->RegisterComponent();
+            capas.Add(k);
+        }
+    }
+    else UE_LOG(LogTemp, Error, TEXT("CARTOGRAFO sin material de pantalla nítida"));
     return true;
 }
 
@@ -107,6 +134,7 @@ void FTablero::Actualizar(AExplorador& yo, float dt)
         const V3 pos = U::Lerp(de, a, s);
         const Q giro = U::Slerp(camRot, U::LookRotation(-normal, ejeV.normalized()), s);
         yo.camara->SetWorldLocationAndRotation(U::A(pos), U::A(giro));
+        Aclarar(U::Clamp01((t - .8f) / .2f));
         if (!usando && t <= 0) { Terminar(yo); return; }
         if (usando && !manual)
         {
@@ -182,8 +210,23 @@ void FTablero::Salir(AExplorador& yo)
     puntero = FVector2D(-99, -99);
 }
 
+void FTablero::Aclarar(float cuanto)
+{
+    if (!nitida) return;
+    nitida->SetScalarParameterValue(TEXT("Tapa"), cuanto);
+    for (TWeakObjectPtr<UPrimitiveComponent>& c : capas) if (c.IsValid() && c->IsVisible() != (cuanto > 0)) c->SetVisibility(cuanto > 0);
+    // Esa pasada va a la resolución interna, que suele ser menor que la de la ventana.
+    IConsoleVariable* v = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+    if (v && entera != (cuanto > 0))
+    {
+        entera = cuanto > 0;
+        if (entera) v->Set(100.f, ECVF_SetByCode); else v->Unset(ECVF_SetByCode);
+    }
+}
+
 void FTablero::Terminar(AExplorador& yo)
 {
+    Aclarar(0);
     for (TWeakObjectPtr<UPrimitiveComponent>& c : ocultos) if (c.IsValid()) c->SetVisibility(true);
     ocultos.Reset();
     yo.camaraAjena = false;

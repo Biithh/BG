@@ -294,6 +294,31 @@ def pantalla_mate():
     EAL.save_loaded_asset(m, False)
 
 
+def pantalla_nitida():
+    """La imagen de las pantallas mientras se usan: se pinta tras el suavizado temporal, que la emborronaba al moverse."""
+    ruta = BASE + '/Materiales/M_PantallaNitida'
+    if EAL.does_asset_exist(ruta):
+        return
+    m = ATOOLS.create_asset('M_PantallaNitida', BASE + '/Materiales', unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property('translucency_pass', unreal.MaterialTranslucencyPass.MTP_AFTER_MOTION_BLUR)
+    t = MEL.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0)
+    t.set_editor_property('parameter_name', 'Tex')
+    t.set_editor_property('texture', unreal.load_asset('/Engine/EngineResources/Black'))
+    escalares = {}
+    for nombre, valor, y in (('Brillo', 5, 250), ('Tapa', 0, 400)):
+        e = escalares[nombre] = MEL.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -600, y)
+        e.set_editor_property('parameter_name', nombre)
+        e.set_editor_property('default_value', valor)
+    por = MEL.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, 0)
+    assert MEL.connect_material_expressions(t, 'RGB', por, 'A') and MEL.connect_material_expressions(escalares['Brillo'], '', por, 'B')
+    assert MEL.connect_material_property(por, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    assert MEL.connect_material_property(escalares['Tapa'], '', unreal.MaterialProperty.MP_OPACITY)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m, False)
+
+
 def equipo():
     """Material de las piezas horneadas (horno.py): color, relieve y oclusión/rugosidad/metal en una textura."""
     ruta = BASE + '/Materiales/M_Equipo'
@@ -333,6 +358,7 @@ def ajustar_texturas(ficheros):
 
 def nuevas():
     pantalla_mate()
+    pantalla_nitida()
     j = json.loads((FUENTE / 'nuevas.json').read_text(encoding='utf8'))
     def cambiada(f):
         u = RAIZ / 'Content/BG/TexturasNuevas' / (f.stem + '.uasset')
